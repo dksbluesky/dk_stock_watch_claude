@@ -1,16 +1,6 @@
 {
   "2330": [
     {
-      "date": "20261015",
-      "foreign_net": -34112,
-      "trust_net": 3235,
-      "dealer_net": 7414,
-      "total_net": -23463,
-      "volume": 57820,
-      "margin_balance": 0,
-      "short_balance": 0
-    },
-    {
       "date": "20261016",
       "foreign_net": -22047,
       "trust_net": 710,
@@ -299,19 +289,19 @@
       "volume": 38980,
       "margin_balance": 0,
       "short_balance": 0
+    },
+    {
+      "date": "20261130",
+      "foreign_net": 3663,
+      "trust_net": 1292,
+      "dealer_net": 144,
+      "total_net": 5099,
+      "volume": 60053,
+      "margin_balance": 0,
+      "short_balance": 0
     }
   ],
   "006208": [
-    {
-      "date": "20261015",
-      "foreign_net": -1471,
-      "trust_net": 0,
-      "dealer_net": -6557,
-      "total_net": -8028,
-      "volume": 10156,
-      "margin_balance": 0,
-      "short_balance": 0
-    },
     {
       "date": "20261016",
       "foreign_net": -655,
@@ -661,36 +651,32 @@
       "margin_shrink": true,
       "volume": 2180,
       "date": "20261127"
+    },
+    {
+      "foreign_buy": 1162,
+      "foreign_sell": 931,
+      "foreign_net": 231,
+      "trust_buy": 0,
+      "trust_sell": 0,
+      "trust_net": 0,
+      "dealer_net": 9,
+      "total_net": 241,
+      "margin_balance": 710,
+      "margin_prev": 723,
+      "short_balance": 0,
+      "margin_shrink": true,
+      "volume": 4400,
+      "date": "20261130"
     }
   ],
   "00878": [
     {
-      "date": "20261013",
-      "foreign_net": -2321,
+      "date": "20261016",
+      "foreign_net": 2336,
       "trust_net": 0,
-      "dealer_net": -7943,
-      "total_net": -10264,
-      "volume": 34069,
-      "margin_balance": 0,
-      "short_balance": 0
-    },
-    {
-      "date": "20261014",
-      "foreign_net": 1755,
-      "trust_net": 0,
-      "dealer_net": -7452,
-      "total_net": -5697,
-      "volume": 22135,
-      "margin_balance": 0,
-      "short_balance": 0
-    },
-    {
-      "date": "20261015",
-      "foreign_net": -6308,
-      "trust_net": 0,
-      "dealer_net": -28244,
-      "total_net": -34552,
-      "volume": 51754,
+      "dealer_net": -2382,
+      "total_net": -46,
+      "volume": 24028,
       "margin_balance": 0,
       "short_balance": 0
     },
@@ -985,6 +971,16 @@
       "date": "20261125"
     },
     {
+      "date": "20261126",
+      "foreign_net": 3254,
+      "trust_net": -2000,
+      "dealer_net": -2103,
+      "total_net": -849,
+      "volume": 42709,
+      "margin_balance": 0,
+      "short_balance": 0
+    },
+    {
       "foreign_buy": 5925,
       "foreign_sell": 6949,
       "foreign_net": -1024,
@@ -999,29 +995,19 @@
       "margin_shrink": true,
       "volume": 30684,
       "date": "20261127"
+    },
+    {
+      "date": "20261130",
+      "foreign_net": 1208,
+      "trust_net": 0,
+      "dealer_net": -14651,
+      "total_net": -13443,
+      "volume": 40993,
+      "margin_balance": 0,
+      "short_balance": 0
     }
   ],
   "00981A": [
-    {
-      "date": "20261014",
-      "foreign_net": -6762,
-      "trust_net": 0,
-      "dealer_net": -3847,
-      "total_net": -10609,
-      "volume": 81370,
-      "margin_balance": 0,
-      "short_balance": 0
-    },
-    {
-      "date": "20261015",
-      "foreign_net": -128396,
-      "trust_net": 0,
-      "dealer_net": -136655,
-      "total_net": -265051,
-      "volume": 401896,
-      "margin_balance": 0,
-      "short_balance": 0
-    },
     {
       "date": "20261016",
       "foreign_net": -4658,
@@ -1173,6 +1159,16 @@
       "short_balance": 0
     },
     {
+      "date": "20261110",
+      "foreign_net": 30963,
+      "trust_net": 0,
+      "dealer_net": -32344,
+      "total_net": -1381,
+      "volume": 410387,
+      "margin_balance": 0,
+      "short_balance": 0
+    },
+    {
       "date": "20261111",
       "foreign_net": 73454,
       "trust_net": 10700,
@@ -1319,6 +1315,16 @@
       "margin_shrink": true,
       "volume": 283547,
       "date": "20261127"
+    },
+    {
+      "date": "20261130",
+      "foreign_net": 74161,
+      "trust_net": 800,
+      "dealer_net": 81296,
+      "total_net": 156257,
+      "volume": 473467,
+      "margin_balance": 0,
+      "short_balance": 0
     }
   ]
 }
