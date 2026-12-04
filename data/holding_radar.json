@@ -1,5 +1,5 @@
 {
-  "generated": "2026/12/04 12:04",
+  "generated": "2026/12/04 12:07",
   "date": "20261204",
   "holdings": [
     {
@@ -13,7 +13,7 @@
       "short_balance": 19,
       "margin_shrink": false,
       "conc_5d": 0.08,
-      "conc_20d": -10.38,
+      "conc_20d": -11.49,
       "streak": -2,
       "signals": {
         "foreign_flip": false,
