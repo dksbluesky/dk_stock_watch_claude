@@ -67,10 +67,15 @@ def send_telegram(text: str):
         r = requests.post(url, json={
             "chat_id": CHAT_ID, "text": text, "parse_mode": "HTML"
         }, timeout=10, verify=False)
-        return r.json().get("ok", False)
-    except Exception as e:
-        print(f"Telegram 失敗: {e}")
-        return False
+    except requests.RequestException as e:
+        raise RuntimeError(f"Telegram request failed: {type(e).__name__}") from None
+    try:
+        result = r.json()
+    except ValueError:
+        raise RuntimeError("Telegram returned an invalid response") from None
+    if not (200 <= r.status_code < 300 and result.get("ok") is True):
+        raise RuntimeError(f"Telegram rejected message (HTTP {r.status_code})")
+    return True
 
 
 def get_stock_name(code: str, name_map: dict) -> str:

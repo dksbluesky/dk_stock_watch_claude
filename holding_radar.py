@@ -62,10 +62,15 @@ def send_telegram(text: str):
         r = requests.post(url, json={
             "chat_id": CHAT_ID, "text": text, "parse_mode": "HTML"
         }, timeout=10, verify=False)
-        return r.json().get("ok", False)
-    except Exception as e:
-        print(f"Telegram 失敗: {e}")
-        return False
+    except requests.RequestException as e:
+        raise RuntimeError(f"Telegram request failed: {type(e).__name__}") from None
+    try:
+        result = r.json()
+    except ValueError:
+        raise RuntimeError("Telegram returned an invalid response") from None
+    if not (200 <= r.status_code < 300 and result.get("ok") is True):
+        raise RuntimeError(f"Telegram rejected message (HTTP {r.status_code})")
+    return True
 
 
 def get_trading_date():
@@ -557,7 +562,7 @@ def main():
         r = analyze_holding(h["code"], h["name"], h["is_etf"], history)
         if r is None:
             print(f"  {h['code']}: 當日法人資料未就緒，保留上一筆確認資料，等待下一次排程重試。")
-            return
+            raise RuntimeError("Holding data is not ready; retry at the next scheduled run")
         results.append(r)
         print(f"  {h['code']}: 外資{r['foreign_net']:+,}張 三法人{r['total_net']:+,}張 5d{r['conc_5d']:+.2f}% 20d{r['conc_20d']:+.2f}% 耗盡{r['exhaustion']}/6")
 
