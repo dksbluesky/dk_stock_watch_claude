@@ -1,36 +1,30 @@
 {
-  "generated": "2026/12/09 23:36",
-  "date": "20261209",
+  "generated": "2026/12/11 01:48",
+  "date": "20261210",
   "holdings": [
     {
       "code": "2330",
       "name": "台積電",
       "is_etf": false,
-      "date": "20261209",
-      "foreign_net": -3793,
-      "total_net": -3532,
-      "margin_balance": 27108,
-      "short_balance": 0,
-      "margin_shrink": true,
-      "conc_5d": -19.83,
-      "conc_20d": -12.19,
-      "streak": -5,
+      "date": "20261210",
+      "foreign_net": -4967,
+      "total_net": -5113,
+      "margin_balance": 27669,
+      "short_balance": 3,
+      "margin_shrink": false,
+      "conc_5d": -22.68,
+      "conc_20d": -12.58,
+      "streak": -6,
       "signals": {
         "foreign_flip": false,
         "total_positive": false,
         "conc5_rising": false,
         "conc20_positive": false,
-        "margin_shrink": true,
+        "margin_shrink": false,
         "price_support": true
       },
-      "exhaustion": 2,
+      "exhaustion": 1,
       "history_5d": [
-        {
-          "date": "20261203",
-          "foreign_net": -656,
-          "total_net": -1117,
-          "margin_balance": 0
-        },
         {
           "date": "20261204",
           "foreign_net": -6849,
@@ -54,6 +48,12 @@
           "foreign_net": -3793,
           "total_net": -3532,
           "margin_balance": 27108
+        },
+        {
+          "date": "20261210",
+          "foreign_net": -4967,
+          "total_net": -5113,
+          "margin_balance": 27669
         }
       ]
     },
@@ -61,31 +61,25 @@
       "code": "006208",
       "name": "富邦台50",
       "is_etf": true,
-      "date": "20261209",
-      "foreign_net": 10,
-      "total_net": -277,
-      "margin_balance": 634,
+      "date": "20261210",
+      "foreign_net": -367,
+      "total_net": -1047,
+      "margin_balance": 631,
       "short_balance": 0,
       "margin_shrink": true,
-      "conc_5d": -35.9,
-      "conc_20d": -32.47,
-      "streak": 1,
+      "conc_5d": -42.13,
+      "conc_20d": -32.22,
+      "streak": -1,
       "signals": {
-        "foreign_flip": true,
+        "foreign_flip": false,
         "total_positive": false,
-        "conc5_rising": true,
+        "conc5_rising": false,
         "conc20_positive": false,
         "margin_shrink": true,
-        "price_support": true
+        "price_support": false
       },
-      "exhaustion": 4,
+      "exhaustion": 1,
       "history_5d": [
-        {
-          "date": "20261203",
-          "foreign_net": 33,
-          "total_net": -41,
-          "margin_balance": 641
-        },
         {
           "date": "20261204",
           "foreign_net": -697,
@@ -109,6 +103,12 @@
           "foreign_net": 10,
           "total_net": -277,
           "margin_balance": 634
+        },
+        {
+          "date": "20261210",
+          "foreign_net": -367,
+          "total_net": -1047,
+          "margin_balance": 631
         }
       ]
     },
@@ -116,31 +116,25 @@
       "code": "00878",
       "name": "國泰高股息",
       "is_etf": true,
-      "date": "20261209",
-      "foreign_net": -564,
-      "total_net": -22296,
-      "margin_balance": 12367,
+      "date": "20261210",
+      "foreign_net": 541,
+      "total_net": -10992,
+      "margin_balance": 12888,
       "short_balance": 133,
       "margin_shrink": false,
-      "conc_5d": -50.33,
-      "conc_20d": -48.1,
-      "streak": -1,
+      "conc_5d": -53.83,
+      "conc_20d": -48.15,
+      "streak": 1,
       "signals": {
-        "foreign_flip": false,
+        "foreign_flip": true,
         "total_positive": false,
         "conc5_rising": false,
         "conc20_positive": false,
         "margin_shrink": false,
-        "price_support": true
+        "price_support": false
       },
       "exhaustion": 1,
       "history_5d": [
-        {
-          "date": "20261203",
-          "foreign_net": 4166,
-          "total_net": -8985,
-          "margin_balance": 12690
-        },
         {
           "date": "20261204",
           "foreign_net": -5736,
@@ -164,6 +158,12 @@
           "foreign_net": -564,
           "total_net": -22296,
           "margin_balance": 12367
+        },
+        {
+          "date": "20261210",
+          "foreign_net": 541,
+          "total_net": -10992,
+          "margin_balance": 12888
         }
       ]
     },
@@ -171,31 +171,25 @@
       "code": "00981A",
       "name": "主動統一台股高增長",
       "is_etf": true,
-      "date": "20261209",
-      "foreign_net": -24645,
-      "total_net": -21698,
-      "margin_balance": 243424,
-      "short_balance": 1112,
-      "margin_shrink": true,
-      "conc_5d": 14.67,
-      "conc_20d": -4.44,
-      "streak": -2,
+      "date": "20261210",
+      "foreign_net": -27742,
+      "total_net": -21810,
+      "margin_balance": 251957,
+      "short_balance": 1,
+      "margin_shrink": false,
+      "conc_5d": 11.55,
+      "conc_20d": -5.04,
+      "streak": -3,
       "signals": {
         "foreign_flip": false,
         "total_positive": false,
         "conc5_rising": false,
         "conc20_positive": false,
-        "margin_shrink": true,
-        "price_support": true
+        "margin_shrink": false,
+        "price_support": false
       },
-      "exhaustion": 2,
+      "exhaustion": 0,
       "history_5d": [
-        {
-          "date": "20261202",
-          "foreign_net": 39333,
-          "total_net": 94189,
-          "margin_balance": 397508
-        },
         {
           "date": "20261203",
           "foreign_net": 77208,
@@ -219,6 +213,12 @@
           "foreign_net": -24645,
           "total_net": -21698,
           "margin_balance": 243424
+        },
+        {
+          "date": "20261210",
+          "foreign_net": -27742,
+          "total_net": -21810,
+          "margin_balance": 251957
         }
       ]
     }
