@@ -1,41 +1,39 @@
 {
-  "generated": "2026/12/15 05:28",
+  "generated": "2026/12/15 08:25",
   "results": [
     {
       "code": "2330",
       "name": "台積電",
       "score": 0,
       "status": "—",
-      "close": 2050.0,
-      "signals": [
-        "📈 較昨收上漲（+40.00，+1.99%）"
-      ],
-      "vol_ratio": 0.65,
-      "ma20": 2167.5,
+      "close": 2000.0,
+      "signals": [],
+      "vol_ratio": 0.87,
+      "ma20": 2159.25,
       "is_etf": false
     },
     {
       "code": "006208",
       "name": "富邦台50",
-      "score": 3,
-      "status": "👀 觀察中",
-      "close": 193.6999969482422,
-      "signals": [
-        "📈 量縮後放量回升"
-      ],
-      "vol_ratio": 1.67,
-      "ma20": 211.07,
+      "score": 0,
+      "status": "—",
+      "close": 191.39999389648438,
+      "signals": [],
+      "vol_ratio": 0.78,
+      "ma20": 209.0,
       "is_etf": true
     },
     {
       "code": "00878",
       "name": "國泰高股息",
-      "score": 0,
-      "status": "—",
-      "close": 27.469999313354492,
-      "signals": [],
-      "vol_ratio": 0.64,
-      "ma20": 29.37,
+      "score": 3,
+      "status": "👀 觀察中",
+      "close": 26.790000915527344,
+      "signals": [
+        "📈 量縮後放量回升"
+      ],
+      "vol_ratio": 1.52,
+      "ma20": 29.12,
       "is_etf": true
     },
     {
@@ -43,87 +41,56 @@
       "name": "主動統一台股高增長",
       "score": 0,
       "status": "—",
-      "close": 19.979999542236328,
-      "signals": [
-        "📈 較昨收上漲（+0.33，+1.68%）"
-      ],
-      "vol_ratio": 0.44,
-      "ma20": 21.63,
+      "close": 19.299999237060547,
+      "signals": [],
+      "vol_ratio": 0.43,
+      "ma20": 21.51,
       "is_etf": true
     },
     {
-      "code": "3005",
-      "name": "神基",
-      "score": 5,
-      "status": "⚡ 突破訊號",
-      "close": 103.5,
+      "code": "2412",
+      "name": "中華電",
+      "score": 7,
+      "status": "🔥 強烈突破訊號",
+      "close": 172.5,
       "signals": [
         "📉 量縮中（近10日均量縮 30%+）",
-        "🕯️ 收盤強勢（收在高點 75%）",
-        "📈 較昨收上漲（+1.00，+0.98%）",
-        "✅ 守住 MA20（99.4）"
+        "🕯️ 收盤強勢（收在高點 88%）",
+        "📈 較昨收上漲（+3.50，+2.07%）",
+        "🚀 突破近20日高點（171.0）",
+        "✅ 守住 MA20（164.8）"
       ],
-      "vol_ratio": 0.4,
-      "ma20": 99.42,
-      "is_etf": false
-    },
-    {
-      "code": "2610",
-      "name": "華航",
-      "score": 5,
-      "status": "⚡ 突破訊號",
-      "close": 22.200000762939453,
-      "signals": [
-        "💥 今日爆量（1.9x 均量）",
-        "🕯️ 收盤強勢（收在高點 74%）",
-        "📈 較昨收上漲（+1.55，+7.51%）"
-      ],
-      "vol_ratio": 1.89,
-      "ma20": 21.78,
-      "is_etf": false
-    },
-    {
-      "code": "8016",
-      "name": "矽創",
-      "score": 4,
-      "status": "🌀 洗籌碼整理中",
-      "close": 251.5,
-      "signals": [
-        "📉 量縮中（近10日均量縮 30%+）",
-        "🕯️ 收盤強勢（收在高點 85%）",
-        "📈 較昨收上漲（+11.00，+4.57%）"
-      ],
-      "vol_ratio": 0.45,
-      "ma20": 243.82,
+      "vol_ratio": 0.56,
+      "ma20": 164.75,
       "is_etf": false
     },
     {
       "code": "2634",
       "name": "漢翔",
-      "score": 3,
+      "score": 4,
       "status": "🌀 洗籌碼整理中",
-      "close": 52.0,
+      "close": 52.29999923706055,
       "signals": [
-        "🕯️ 收盤強勢（收在高點 67%）",
-        "📈 較昨收上漲（+1.80，+3.59%）",
+        "💥 今日爆量（5.0x 均量）",
+        "📈 較昨收上漲（+0.30，+0.58%）",
         "✅ 守住 MA20（48.9）"
       ],
-      "vol_ratio": 1.35,
-      "ma20": 48.93,
+      "vol_ratio": 5.02,
+      "ma20": 48.94,
       "is_etf": false
     },
     {
-      "code": "2618",
-      "name": "長榮航",
+      "code": "3005",
+      "name": "神基",
       "score": 3,
       "status": "🌀 洗籌碼整理中",
-      "close": 44.849998474121094,
+      "close": 102.0,
       "signals": [
-        "💥 今日爆量（2.2x 均量）",
-        "📈 較昨收上漲（+2.15，+5.04%）"
+        "📉 量縮中（近10日均量縮 30%+）",
+        "✅ 守住 MA20（99.4）"
       ],
-      "vol_ratio": 2.18,
-      "ma20": 45.93,
+      "vol_ratio": 0.45,
+      "ma20": 99.42,
       "is_etf": false
     },
     {
@@ -131,28 +98,65 @@
       "name": "統一",
       "score": 3,
       "status": "🌀 洗籌碼整理中",
-      "close": 78.5,
+      "close": 78.4000015258789,
       "signals": [
         "📉 量縮中（近10日均量縮 30%+）",
-        "📈 較昨收上漲（+0.10，+0.13%）",
         "✅ 守住 MA20（77.5）"
       ],
-      "vol_ratio": 0.55,
+      "vol_ratio": 0.41,
       "ma20": 77.51,
+      "is_etf": false
+    },
+    {
+      "code": "2317",
+      "name": "鴻海",
+      "score": 2,
+      "status": "💤 量縮整理",
+      "close": 206.0,
+      "signals": [
+        "📉 量縮中（近10日均量縮 30%+）"
+      ],
+      "vol_ratio": 0.63,
+      "ma20": 217.43,
+      "is_etf": false
+    },
+    {
+      "code": "3006",
+      "name": "晶豪科",
+      "score": 2,
+      "status": "💤 量縮整理",
+      "close": 168.0,
+      "signals": [
+        "📉 量縮中（近10日均量縮 30%+）"
+      ],
+      "vol_ratio": 0.34,
+      "ma20": 195.4,
       "is_etf": false
     },
     {
       "code": "3034",
       "name": "聯詠",
       "score": 2,
-      "status": "—",
-      "close": 438.5,
+      "status": "💤 量縮整理",
+      "close": 427.0,
       "signals": [
-        "🕯️ 收盤強勢（收在高點 62%）",
-        "📈 較昨收上漲（+9.00，+2.10%）"
+        "📉 量縮中（近10日均量縮 30%+）"
       ],
-      "vol_ratio": 0.47,
-      "ma20": 443.43,
+      "vol_ratio": 0.44,
+      "ma20": 442.8,
+      "is_etf": false
+    },
+    {
+      "code": "8016",
+      "name": "矽創",
+      "score": 2,
+      "status": "💤 量縮整理",
+      "close": 243.0,
+      "signals": [
+        "📉 量縮中（近10日均量縮 30%+）"
+      ],
+      "vol_ratio": 0.4,
+      "ma20": 244.47,
       "is_etf": false
     },
     {
@@ -160,12 +164,52 @@
       "name": "台化",
       "score": 2,
       "status": "💤 量縮整理",
-      "close": 56.29999923706055,
+      "close": 54.599998474121094,
       "signals": [
         "📉 量縮中（近10日均量縮 30%+）"
       ],
-      "vol_ratio": 0.73,
-      "ma20": 63.4,
+      "vol_ratio": 0.49,
+      "ma20": 62.73,
+      "is_etf": false
+    },
+    {
+      "code": "2327",
+      "name": "國巨",
+      "score": 2,
+      "status": "—",
+      "close": 330.0,
+      "signals": [
+        "🕯️ 收盤強勢（收在高點 76%）",
+        "📈 較昨收上漲（+6.00，+1.85%）"
+      ],
+      "vol_ratio": 0.8,
+      "ma20": 349.48,
+      "is_etf": false
+    },
+    {
+      "code": "2002",
+      "name": "中鋼",
+      "score": 2,
+      "status": "💤 量縮整理",
+      "close": 16.950000762939453,
+      "signals": [
+        "📉 量縮中（近10日均量縮 30%+）"
+      ],
+      "vol_ratio": 0.64,
+      "ma20": 17.48,
+      "is_etf": false
+    },
+    {
+      "code": "1513",
+      "name": "中興電",
+      "score": 2,
+      "status": "💤 量縮整理",
+      "close": 131.5,
+      "signals": [
+        "📉 量縮中（近10日均量縮 30%+）"
+      ],
+      "vol_ratio": 0.5,
+      "ma20": 137.75,
       "is_etf": false
     },
     {
@@ -173,41 +217,12 @@
       "name": "士電",
       "score": 2,
       "status": "💤 量縮整理",
-      "close": 158.0,
+      "close": 154.5,
       "signals": [
-        "📉 量縮中（近10日均量縮 30%+）",
-        "📈 較昨收上漲（+2.50，+1.61%）"
+        "📉 量縮中（近10日均量縮 30%+）"
       ],
-      "vol_ratio": 0.53,
-      "ma20": 160.8,
-      "is_etf": false
-    },
-    {
-      "code": "2412",
-      "name": "中華電",
-      "score": 2,
-      "status": "—",
-      "close": 169.0,
-      "signals": [
-        "📈 較昨收上漲（+0.50，+0.30%）",
-        "⚡ 逼近近20日高點（171.0）",
-        "✅ 守住 MA20（164.5）"
-      ],
-      "vol_ratio": 0.39,
-      "ma20": 164.47,
-      "is_etf": false
-    },
-    {
-      "code": "2317",
-      "name": "鴻海",
-      "score": 0,
-      "status": "—",
-      "close": 209.0,
-      "signals": [
-        "📈 較昨收上漲（+3.00，+1.46%）"
-      ],
-      "vol_ratio": 0.52,
-      "ma20": 217.9,
+      "vol_ratio": 0.49,
+      "ma20": 160.5,
       "is_etf": false
     },
     {
@@ -215,21 +230,10 @@
       "name": "聯電",
       "score": 0,
       "status": "—",
-      "close": 82.5,
+      "close": 79.69999694824219,
       "signals": [],
-      "vol_ratio": 0.6,
-      "ma20": 89.89,
-      "is_etf": false
-    },
-    {
-      "code": "3006",
-      "name": "晶豪科",
-      "score": 0,
-      "status": "—",
-      "close": 169.5,
-      "signals": [],
-      "vol_ratio": 0.72,
-      "ma20": 197.72,
+      "vol_ratio": 0.53,
+      "ma20": 89.25,
       "is_etf": false
     },
     {
@@ -237,10 +241,10 @@
       "name": "聯發科",
       "score": 0,
       "status": "—",
-      "close": 3450.0,
+      "close": 3355.0,
       "signals": [],
-      "vol_ratio": 0.72,
-      "ma20": 3786.0,
+      "vol_ratio": 0.62,
+      "ma20": 3768.75,
       "is_etf": false
     },
     {
@@ -248,10 +252,10 @@
       "name": "帆宣",
       "score": 0,
       "status": "—",
-      "close": 303.5,
+      "close": 294.5,
       "signals": [],
-      "vol_ratio": 0.39,
-      "ma20": 341.2,
+      "vol_ratio": 0.51,
+      "ma20": 338.5,
       "is_etf": false
     },
     {
@@ -259,12 +263,10 @@
       "name": "欣興",
       "score": 0,
       "status": "—",
-      "close": 605.0,
-      "signals": [
-        "📈 較昨收上漲（+1.00，+0.17%）"
-      ],
-      "vol_ratio": 0.95,
-      "ma20": 669.0,
+      "close": 564.0,
+      "signals": [],
+      "vol_ratio": 0.92,
+      "ma20": 663.9,
       "is_etf": false
     },
     {
@@ -272,10 +274,10 @@
       "name": "南電",
       "score": 0,
       "status": "—",
-      "close": 516.0,
+      "close": 483.5,
       "signals": [],
-      "vol_ratio": 1.37,
-      "ma20": 712.65,
+      "vol_ratio": 1.33,
+      "ma20": 694.45,
       "is_etf": false
     },
     {
@@ -283,10 +285,10 @@
       "name": "景碩",
       "score": 0,
       "status": "—",
-      "close": 418.0,
+      "close": 389.0,
       "signals": [],
-      "vol_ratio": 0.82,
-      "ma20": 530.9,
+      "vol_ratio": 1.5,
+      "ma20": 521.7,
       "is_etf": false
     },
     {
@@ -294,10 +296,10 @@
       "name": "上銀",
       "score": 0,
       "status": "—",
-      "close": 284.0,
+      "close": 274.0,
       "signals": [],
-      "vol_ratio": 0.68,
-      "ma20": 287.9,
+      "vol_ratio": 0.85,
+      "ma20": 287.65,
       "is_etf": false
     },
     {
@@ -305,10 +307,10 @@
       "name": "技嘉",
       "score": 0,
       "status": "—",
-      "close": 209.0,
+      "close": 204.0,
       "signals": [],
-      "vol_ratio": 1.41,
-      "ma20": 260.3,
+      "vol_ratio": 0.91,
+      "ma20": 256.88,
       "is_etf": false
     },
     {
@@ -316,10 +318,10 @@
       "name": "緯創",
       "score": 0,
       "status": "—",
-      "close": 146.5,
+      "close": 141.0,
       "signals": [],
-      "vol_ratio": 0.93,
-      "ma20": 159.03,
+      "vol_ratio": 0.95,
+      "ma20": 158.4,
       "is_etf": false
     },
     {
@@ -327,23 +329,10 @@
       "name": "台塑",
       "score": 0,
       "status": "—",
-      "close": 56.099998474121094,
-      "signals": [
-        "📈 較昨收上漲（+0.10，+0.18%）"
-      ],
-      "vol_ratio": 0.87,
-      "ma20": 60.86,
-      "is_etf": false
-    },
-    {
-      "code": "2327",
-      "name": "國巨",
-      "score": 0,
-      "status": "—",
-      "close": 324.0,
+      "close": 54.099998474121094,
       "signals": [],
-      "vol_ratio": 0.53,
-      "ma20": 351.98,
+      "vol_ratio": 0.9,
+      "ma20": 60.31,
       "is_etf": false
     },
     {
@@ -351,21 +340,10 @@
       "name": "台達電",
       "score": 0,
       "status": "—",
-      "close": 940.0,
+      "close": 919.0,
       "signals": [],
-      "vol_ratio": 0.65,
-      "ma20": 1079.75,
-      "is_etf": false
-    },
-    {
-      "code": "2002",
-      "name": "中鋼",
-      "score": 0,
-      "status": "—",
-      "close": 17.100000381469727,
-      "signals": [],
-      "vol_ratio": 0.65,
-      "ma20": 17.53,
+      "vol_ratio": 0.8,
+      "ma20": 1070.75,
       "is_etf": false
     },
     {
@@ -373,21 +351,32 @@
       "name": "東元",
       "score": 0,
       "status": "—",
-      "close": 55.0,
+      "close": 53.5,
       "signals": [],
-      "vol_ratio": 0.71,
-      "ma20": 58.11,
+      "vol_ratio": 0.52,
+      "ma20": 57.84,
       "is_etf": false
     },
     {
-      "code": "1513",
-      "name": "中興電",
+      "code": "2618",
+      "name": "長榮航",
       "score": 0,
       "status": "—",
-      "close": 134.0,
+      "close": 43.349998474121094,
       "signals": [],
-      "vol_ratio": 0.65,
-      "ma20": 138.1,
+      "vol_ratio": 1.24,
+      "ma20": 45.8,
+      "is_etf": false
+    },
+    {
+      "code": "2610",
+      "name": "華航",
+      "score": 0,
+      "status": "—",
+      "close": 21.5,
+      "signals": [],
+      "vol_ratio": 0.89,
+      "ma20": 21.75,
       "is_etf": false
     },
     {
@@ -395,10 +384,10 @@
       "name": "長榮",
       "score": 0,
       "status": "—",
-      "close": 251.5,
+      "close": 247.0,
       "signals": [],
-      "vol_ratio": 0.44,
-      "ma20": 254.6,
+      "vol_ratio": 0.6,
+      "ma20": 254.32,
       "is_etf": false
     },
     {
@@ -406,10 +395,10 @@
       "name": "華碩",
       "score": 0,
       "status": "—",
-      "close": 742.0,
+      "close": 713.0,
       "signals": [],
-      "vol_ratio": 0.91,
-      "ma20": 792.65,
+      "vol_ratio": 0.71,
+      "ma20": 787.95,
       "is_etf": false
     }
   ]
