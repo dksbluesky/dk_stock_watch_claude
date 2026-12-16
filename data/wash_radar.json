@@ -1,5 +1,5 @@
 {
-  "generated": "2026/12/15 08:25",
+  "generated": "2026/12/16 19:03",
   "results": [
     {
       "code": "2330",
@@ -8,7 +8,7 @@
       "status": "—",
       "close": 2000.0,
       "signals": [],
-      "vol_ratio": 0.87,
+      "vol_ratio": 0.8,
       "ma20": 2159.25,
       "is_etf": false
     },
@@ -19,8 +19,8 @@
       "status": "—",
       "close": 191.39999389648438,
       "signals": [],
-      "vol_ratio": 0.78,
-      "ma20": 209.0,
+      "vol_ratio": 0.64,
+      "ma20": 207.76,
       "is_etf": true
     },
     {
@@ -32,7 +32,7 @@
       "signals": [
         "📈 量縮後放量回升"
       ],
-      "vol_ratio": 1.52,
+      "vol_ratio": 1.35,
       "ma20": 29.12,
       "is_etf": true
     },
@@ -60,7 +60,7 @@
         "🚀 突破近20日高點（171.0）",
         "✅ 守住 MA20（164.8）"
       ],
-      "vol_ratio": 0.56,
+      "vol_ratio": 0.55,
       "ma20": 164.75,
       "is_etf": false
     },
@@ -89,7 +89,7 @@
         "📉 量縮中（近10日均量縮 30%+）",
         "✅ 守住 MA20（99.4）"
       ],
-      "vol_ratio": 0.45,
+      "vol_ratio": 0.44,
       "ma20": 99.42,
       "is_etf": false
     },
@@ -116,7 +116,7 @@
       "signals": [
         "📉 量縮中（近10日均量縮 30%+）"
       ],
-      "vol_ratio": 0.63,
+      "vol_ratio": 0.62,
       "ma20": 217.43,
       "is_etf": false
     },
@@ -142,7 +142,7 @@
       "signals": [
         "📉 量縮中（近10日均量縮 30%+）"
       ],
-      "vol_ratio": 0.44,
+      "vol_ratio": 0.43,
       "ma20": 442.8,
       "is_etf": false
     },
@@ -182,7 +182,7 @@
         "🕯️ 收盤強勢（收在高點 76%）",
         "📈 較昨收上漲（+6.00，+1.85%）"
       ],
-      "vol_ratio": 0.8,
+      "vol_ratio": 0.79,
       "ma20": 349.48,
       "is_etf": false
     },
@@ -208,7 +208,7 @@
       "signals": [
         "📉 量縮中（近10日均量縮 30%+）"
       ],
-      "vol_ratio": 0.5,
+      "vol_ratio": 0.49,
       "ma20": 137.75,
       "is_etf": false
     },
@@ -221,7 +221,7 @@
       "signals": [
         "📉 量縮中（近10日均量縮 30%+）"
       ],
-      "vol_ratio": 0.49,
+      "vol_ratio": 0.48,
       "ma20": 160.5,
       "is_etf": false
     },
@@ -232,7 +232,7 @@
       "status": "—",
       "close": 79.69999694824219,
       "signals": [],
-      "vol_ratio": 0.53,
+      "vol_ratio": 0.52,
       "ma20": 89.25,
       "is_etf": false
     },
@@ -243,7 +243,7 @@
       "status": "—",
       "close": 3355.0,
       "signals": [],
-      "vol_ratio": 0.62,
+      "vol_ratio": 0.56,
       "ma20": 3768.75,
       "is_etf": false
     },
@@ -254,7 +254,7 @@
       "status": "—",
       "close": 294.5,
       "signals": [],
-      "vol_ratio": 0.51,
+      "vol_ratio": 0.49,
       "ma20": 338.5,
       "is_etf": false
     },
@@ -265,7 +265,7 @@
       "status": "—",
       "close": 564.0,
       "signals": [],
-      "vol_ratio": 0.92,
+      "vol_ratio": 0.9,
       "ma20": 663.9,
       "is_etf": false
     },
@@ -276,7 +276,7 @@
       "status": "—",
       "close": 483.5,
       "signals": [],
-      "vol_ratio": 1.33,
+      "vol_ratio": 1.32,
       "ma20": 694.45,
       "is_etf": false
     },
@@ -287,7 +287,7 @@
       "status": "—",
       "close": 389.0,
       "signals": [],
-      "vol_ratio": 1.5,
+      "vol_ratio": 1.48,
       "ma20": 521.7,
       "is_etf": false
     },
@@ -298,7 +298,7 @@
       "status": "—",
       "close": 274.0,
       "signals": [],
-      "vol_ratio": 0.85,
+      "vol_ratio": 0.84,
       "ma20": 287.65,
       "is_etf": false
     },
@@ -309,7 +309,7 @@
       "status": "—",
       "close": 204.0,
       "signals": [],
-      "vol_ratio": 0.91,
+      "vol_ratio": 0.9,
       "ma20": 256.88,
       "is_etf": false
     },
@@ -320,7 +320,7 @@
       "status": "—",
       "close": 141.0,
       "signals": [],
-      "vol_ratio": 0.95,
+      "vol_ratio": 0.94,
       "ma20": 158.4,
       "is_etf": false
     },
@@ -342,7 +342,7 @@
       "status": "—",
       "close": 919.0,
       "signals": [],
-      "vol_ratio": 0.8,
+      "vol_ratio": 0.78,
       "ma20": 1070.75,
       "is_etf": false
     },
@@ -386,7 +386,7 @@
       "status": "—",
       "close": 247.0,
       "signals": [],
-      "vol_ratio": 0.6,
+      "vol_ratio": 0.59,
       "ma20": 254.32,
       "is_etf": false
     },
@@ -397,7 +397,7 @@
       "status": "—",
       "close": 713.0,
       "signals": [],
-      "vol_ratio": 0.71,
+      "vol_ratio": 0.69,
       "ma20": 787.95,
       "is_etf": false
     }
