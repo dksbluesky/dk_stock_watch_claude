@@ -46,6 +46,9 @@ HEADERS = {
 
 
 def send_telegram(text: str):
+    if os.environ.get("DISABLE_TELEGRAM", "").lower() == "true":
+        print("Telegram delivery disabled")
+        return False
     if not TELEGRAM_TOKEN or not CHAT_ID:
         raise ValueError("TELEGRAM_TOKEN or CHAT_ID is not configured")
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"

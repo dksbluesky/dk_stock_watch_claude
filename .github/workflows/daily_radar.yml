@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   run-radar:
+    env:
+      DISABLE_TELEGRAM: 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -40,10 +42,6 @@ jobs:
           try:
               data = json.loads(Path('data/holding_radar.json').read_text(encoding='utf-8'))
               existing = data.get('date', '')
-              try:
-                  delivered = Path('data/telegram_delivery.txt').read_text(encoding='utf-8').strip() == today
-              except FileNotFoundError:
-                  delivered = False
               holdings = data.get('holdings', [])
               confirmed = bool(holdings) and all(
                   h.get('date') == today and any(
@@ -51,12 +49,12 @@ jobs:
                   )
                   for h in holdings
               )
-              if existing == today and confirmed and delivered:
-                  print(f'Confirmed data and Telegram delivery for {today} already exist — skipping.')
+              if existing == today and confirmed:
+                  print(f'Confirmed data for {today} already exist — skipping.')
                   with open(os.environ['GITHUB_ENV'], 'a') as f:
                       f.write('SKIP=true\n')
               else:
-                  print(f'Need confirmed update or Telegram delivery: last={existing}, today={today}, delivered={delivered}')
+                  print(f'Need confirmed update: last={existing}, today={today}')
           except Exception as e:
               print(f'No existing data ({e}) — will run.')
           "
@@ -74,23 +72,17 @@ jobs:
       - name: Run Holding Radar
         if: env.SKIP != 'true'
         env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID }}
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
         run: python holding_radar.py
 
       - name: Run Wash Radar
         if: env.SKIP != 'true'
         env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID }}
         run: python wash_radar.py
 
       - name: Run Revenue Radar
         if: env.SKIP != 'true'
         env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID }}
         run: python radar.py
 
       - name: Move JSON to data folder
@@ -100,11 +92,6 @@ jobs:
           [ -f wash_radar.json ] && mv wash_radar.json data/wash_radar.json || echo "wash_radar.json not found"
           [ -f revenue.json ] && mv revenue.json data/revenue.json || echo "revenue.json not found"
           ls -la data/
-
-      - name: Record successful Telegram delivery
-        if: env.SKIP != 'true'
-        run: |
-          python3 -c "import json; from pathlib import Path; date = json.loads(Path('data/holding_radar.json').read_text(encoding='utf-8'))['date']; Path('data/telegram_delivery.txt').write_text(date + '\n', encoding='utf-8')"
 
       - name: Commit updated JSON files
         if: env.SKIP != 'true'
