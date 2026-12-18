@@ -1,25 +1,19 @@
 {
   "holdings": [
     {
-      "code": "2330",
-      "name": "台積電",
-      "note": "持倉"
-    },
-    {
       "code": "006208",
       "name": "富邦台50",
       "note": "持倉ETF",
       "is_etf": true
     },
     {
-      "code": "00878",
-      "name": "國泰高股息",
-      "note": "持倉ETF",
-      "is_etf": true
+      "code": "2330",
+      "name": "台積電",
+      "note": "持倉"
     },
     {
-      "code": "00981A",
-      "name": "主動統一台股高增長",
+      "code": "00878",
+      "name": "國泰高股息",
       "note": "持倉ETF",
       "is_etf": true
     }

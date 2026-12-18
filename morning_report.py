@@ -1,0 +1,130 @@
+"""FinMind morning snapshot, ported from dk-stock-watch-gemini without Telegram."""
+
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pandas as pd
+import requests
+
+
+API_URL = "https://api.finmindtrade.com/api/v4/data"
+
+
+def get_finmind_data(dataset, data_id=None):
+    token = os.getenv("FINMIND_TOKEN")
+    if not token:
+        raise ValueError("FINMIND_TOKEN is not configured")
+    today = datetime.now(timezone(timedelta(hours=8)))
+    params = {
+        "dataset": dataset,
+        "start_date": (today - timedelta(days=40)).strftime("%Y-%m-%d"),
+        "token": token,
+    }
+    if data_id:
+        params["data_id"] = data_id
+    response = requests.get(API_URL, params=params, timeout=30)
+    response.raise_for_status()
+    payload = response.json()
+    if payload.get("status") != 200:
+        raise ValueError(f"FinMind {dataset}: {payload.get('msg', payload.get('status'))}")
+    return pd.DataFrame(payload.get("data", []))
+
+
+def fetch_market():
+    futures = get_finmind_data("TaiwanFuturesInstitutionalInvestors", "TX")
+    for column in ("institutional_investors", "name"):
+        if column in futures.columns:
+            futures = futures[futures[column].str.contains("外資", na=False)]
+            break
+    futures = futures.sort_values("date")
+    if len(futures) < 2:
+        raise ValueError("TX institutional position data is incomplete")
+    net = futures["long_open_interest_balance_volume"] - futures["short_open_interest_balance_volume"]
+
+    margin = get_finmind_data("TaiwanStockTotalMarginPurchaseShortSale")
+    margin = margin[margin["name"] == "MarginPurchaseMoney"].sort_values("date")
+    if margin.empty:
+        raise ValueError("Market margin balance is unavailable")
+    latest_margin = margin.iloc[-1]
+    margin_diff = round((latest_margin["TodayBalance"] - latest_margin["YesBalance"]) / 1e8, 2)
+    return {
+        "date": str(futures.iloc[-1]["date"]),
+        "futures_net": int(net.iloc[-1]),
+        "futures_diff": int(net.iloc[-1] - net.iloc[-2]),
+        "margin_total_date": str(latest_margin["date"]),
+        "margin_total_yi": round(latest_margin["TodayBalance"] / 1e8, 2),
+        "margin_total_diff_yi": margin_diff,
+        "margin_total_sentiment": "轉向積極" if margin_diff > 0 else "趨於保守",
+    }
+
+
+def fetch_stock(code, name):
+    margin = get_finmind_data("TaiwanStockMarginPurchaseShortSale", code).sort_values("date")
+    prices = get_finmind_data("TaiwanStockPrice", code).sort_values("date").reset_index(drop=True)
+    if len(margin) < 2 or len(prices) < 2:
+        raise ValueError(f"Insufficient margin or price history for {code}")
+    current, previous = margin.iloc[-1], margin.iloc[-2]
+    date = str(current["date"])
+    matches = prices.index[prices["date"] == date]
+    if not len(matches) or matches[0] == 0:
+        raise ValueError(f"Price and margin dates do not align for {code}: {date}")
+    i = matches[0]
+    margin_now = int(current["MarginPurchaseTodayBalance"])
+    margin_previous = int(previous["MarginPurchaseTodayBalance"])
+    short_now = int(current["ShortSaleTodayBalance"])
+    short_previous = int(previous["ShortSaleTodayBalance"])
+    ratio = short_now / margin_now * 100 if margin_now else 0
+    previous_ratio = short_previous / margin_previous * 100 if margin_previous else 0
+    ratio_diff = round(ratio - previous_ratio, 2)
+    close = float(prices.iloc[i]["close"])
+    price_change = round(close - float(prices.iloc[i - 1]["close"]), 2)
+    ratio_up, price_up = ratio_diff > 0, price_change > 0
+    if ratio_up and price_up:
+        situation = "🔥 軋空啟動：空方被迫買回，助長多頭氣勢。"
+    elif not ratio_up and not price_up:
+        situation = "⚠️ 殺多盤：多方認賠殺出，融資斷頭壓力大。"
+    elif ratio_up and not price_up:
+        situation = "🐻 空頭壓制：看空者眾且判斷正確，股價積弱不振。"
+    else:
+        situation = "🏳️ 軋空結束：空方已投降補回，後續推升力道減弱。"
+    volume_average = prices["Trading_Volume"].rolling(20).mean().iloc[i]
+    volume_ratio = float(prices.iloc[i]["Trading_Volume"] / volume_average)
+    abnormal = volume_ratio >= 1.5
+    if price_change > 0 and abnormal:
+        volume_analysis = f"🚀 異常放量上漲 ({volume_ratio:.1f}倍量)，若券資比同步升高則具備軋空潛力。"
+    elif price_change < 0 and abnormal:
+        volume_analysis = f"⚠️ 異常放量下跌 ({volume_ratio:.1f}倍量)，需注意籌碼鬆動風險。"
+    else:
+        volume_analysis = "🛡️ 量能平穩，盤勢處於區間震盪。"
+    return {
+        "code": code, "name": name, "ok": True, "as_of_date": date,
+        "margin": margin_now, "margin_diff": margin_now - margin_previous,
+        "short_sale": short_now, "short_sale_diff": short_now - short_previous,
+        "chip_ratio_pct": round(ratio, 2), "chip_ratio_diff_pct": ratio_diff,
+        "chip_situation": situation, "vol_ratio": round(volume_ratio, 2),
+        "vol_abnormal": abnormal, "vol_analysis": volume_analysis,
+        "price_close": close, "price_change": price_change,
+        "latest_price_date": str(prices.iloc[-1]["date"]),
+        "latest_price_close": float(prices.iloc[-1]["close"]),
+    }
+
+
+def main():
+    holdings = json.loads(Path("watchlist.json").read_text(encoding="utf-8"))["holdings"]
+    market = fetch_market()
+    stocks = [fetch_stock(h["code"], h["name"]) for h in holdings]
+    report = {
+        "generated": datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M"),
+        "market": market,
+        "stocks": stocks,
+    }
+    destination = Path("data/report.json")
+    destination.parent.mkdir(exist_ok=True)
+    destination.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Updated {destination}: TX={market['date']}; stocks={[s['as_of_date'] for s in stocks]}")
+
+
+if __name__ == "__main__":
+    main()

@@ -145,6 +145,7 @@
 
   <!-- 持倉 Tab -->
   <div class="section active" id="tab-holdings">
+    <div id="morning-content"></div>
     <div class="loading" id="holdings-loading">
       <div class="spinner"></div><br>載入中...
     </div>
@@ -216,6 +217,7 @@ let watchlist   = { holdings: [], watchlist: [] };
 let washData    = null;
 let revData     = null;
 let holdingData = null;
+let morningData = null;
 
 async function fetchGitHub(path) {
   const res = await fetch(`${API}/${path}`, {
@@ -271,10 +273,17 @@ async function loadAll() {
     holdingData = null;
   }
 
+  try {
+    morningData = await fetchGitHub("data/report.json");
+  } catch(e) {
+    morningData = null;
+  }
+
   renderAll();
 }
 
 function renderAll() {
+  renderMorning();
   renderHoldings();
   renderSignals();
   renderRevenue();
@@ -282,6 +291,22 @@ function renderAll() {
 
   const t = holdingData?.generated || washData?.generated || revData?.generated || "尚未更新";
   document.getElementById("update-time").textContent = `更新：${t}`;
+}
+
+function renderMorning() {
+  const market = morningData?.market || {};
+  const stocks = morningData?.stocks || [];
+  const value = n => typeof n === 'number' ? n.toLocaleString() : '—';
+  const row = (label, content) => `<div class="status-row">${label}: ${content}</div>`;
+  const cards = [
+    `<div class="card"><div class="card-header"><div class="card-title">TX Net OI</div></div><div class="card-body"><div class="stat-value">${value(market.futures_net)}</div>${row('Data Date', market.date || '—')}</div></div>`,
+    `<div class="card"><div class="card-header"><div class="card-title">Margin Balance</div></div><div class="card-body"><div class="stat-value">${value(market.margin_total_yi)} 億</div>${row('Data Date', market.margin_total_date || '—')}</div></div>`,
+  ];
+  for (const holding of watchlist.holdings) {
+    const stock = stocks.find(s => s.code === holding.code);
+    cards.push(`<div class="card"><div class="card-header"><div class="card-title">${holding.code} ${holding.name}</div></div><div class="card-body">${row('Margin Balance', stock?.ok ? value(stock.margin) + ' 張' : '—')}${row('Short Balance', stock?.ok ? value(stock.short_sale) + ' 張' : '—')}${row('Data Date', stock?.ok ? stock.as_of_date : '—')}</div></div>`);
+  }
+  document.getElementById('morning-content').innerHTML = cards.join('');
 }
 
 // ── 持倉 ────────────────────────────────────────────────────
