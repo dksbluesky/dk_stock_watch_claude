@@ -104,11 +104,11 @@
   /* Add form */
   .add-form { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px; margin-top:12px; }
   .add-form h4 { font-size:13px; margin-bottom:10px; color:var(--text); }
-  .form-row { display:flex; gap:8px; margin-bottom:8px; }
-  .form-input { flex:1; background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:var(--text); font-size:13px; font-family:'Microsoft JhengHei',sans-serif; }
+  .form-row { display:flex; gap:8px; margin-bottom:8px; align-items:center; }
+  .form-input { flex:1; min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:var(--text); font-size:13px; font-family:'Microsoft JhengHei',sans-serif; }
   .form-input:focus { outline:none; border-color:var(--accent); }
-  .form-select { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:var(--text); font-size:13px; }
-  .btn-add { background:var(--accent); border:none; color:#fff; border-radius:6px; padding:8px 16px; font-size:13px; cursor:pointer; font-family:'Microsoft JhengHei',sans-serif; }
+  .form-select { flex:1; min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:var(--text); font-size:13px; }
+  .btn-add { background:var(--accent); border:none; color:#fff; border-radius:6px; padding:8px 16px; font-size:13px; cursor:pointer; font-family:'Microsoft JhengHei',sans-serif; white-space:nowrap; flex-shrink:0; }
   .btn-add:active { background:#2563eb; }
   .btn-save { width:100%; background:var(--green); border:none; color:#fff; border-radius:8px; padding:12px; font-size:14px; font-weight:600; cursor:pointer; margin-top:12px; font-family:'Microsoft JhengHei',sans-serif; }
   .btn-save:active { background:#059669; }
@@ -151,6 +151,7 @@
   <div class="tab" onclick="switchTab('006208',this)">006208</div>
   <div class="tab" onclick="switchTab('00878',this)">00878</div>
   <div class="tab" onclick="switchTab('revenue',this)">營收 Revenue</div>
+  <div class="tab" onclick="switchTab('watchlist',this)">自選 Watchlist</div>
   <div class="tab" onclick="switchTab('guide',this)">說明 Guide</div>
 </div>
 
@@ -169,42 +170,45 @@
     <div id="revenue-content" style="display:none"></div>
   </div>
 
-  <div class="section" id="tab-guide"></div>
-  <div style="display:none" aria-hidden="true">
+  <!-- 自選管理 Tab -->
+  <div class="section" id="tab-watchlist">
+    <div class="notice">💡 新增或刪除（持倉或自選股）後按「儲存清單」，下載 watchlist.json 並上傳到 GitHub repo 根目錄，下次 Python 跑分析時會自動讀取新清單。<br>After add/delete, click Save List to download watchlist.json and upload it to the GitHub repo root; the next Python run reads the new list.</div>
     <div id="manage-content"></div>
     <div class="add-form">
-      <h4>➕ 新增持倉</h4>
+      <h4>➕ 新增持倉 Add Holding</h4>
       <div class="form-row">
-        <input class="form-input" id="add-holding-code" placeholder="股票代號（如 2330）" maxlength="6">
-        <input class="form-input" id="add-holding-name" placeholder="公司名稱">
+        <input class="form-input" id="add-holding-code" placeholder="股票代號 Code（如 2330）" maxlength="6">
+        <input class="form-input" id="add-holding-name" placeholder="公司名稱 Name">
       </div>
       <div class="form-row">
         <label style="display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px">
           <input type="checkbox" id="add-holding-etf"> ETF
         </label>
-        <button class="btn-add" onclick="addHolding()">新增</button>
+        <button class="btn-add" onclick="addHolding()">新增 Add</button>
       </div>
     </div>
     <div class="add-form">
-      <h4>➕ 新增自選股</h4>
+      <h4>➕ 新增自選股 Add Watchlist</h4>
       <div class="form-row">
-        <input class="form-input" id="add-code" placeholder="股票代號（如 2330）" maxlength="6">
-        <input class="form-input" id="add-name" placeholder="公司名稱">
+        <input class="form-input" id="add-code" placeholder="股票代號 Code（如 2330）" maxlength="6">
+        <input class="form-input" id="add-name" placeholder="公司名稱 Name">
       </div>
       <div class="form-row">
         <select class="form-select" id="add-group">
-          <option>半導體</option>
-          <option>傳產電子</option>
-          <option>多元</option>
-          <option>消費電信</option>
-          <option>其他</option>
+          <option value="半導體">半導體 Semiconductors</option>
+          <option value="傳產電子">傳產電子 Traditional &amp; Electronics</option>
+          <option value="多元">多元 Diversified</option>
+          <option value="消費電信">消費電信 Consumer &amp; Telecom</option>
+          <option value="其他">其他 Other</option>
         </select>
-        <button class="btn-add" onclick="addStock()">新增</button>
+        <button class="btn-add" onclick="addStock()">新增 Add</button>
       </div>
     </div>
-    <button class="btn-save" onclick="saveWatchlist()">💾 儲存清單（產生下載檔案）</button>
-    <button class="btn-save" style="background:var(--muted);margin-top:8px" onclick="resetToken()">🔑 重設 GitHub Token</button>
+    <button class="btn-save" onclick="saveWatchlist()">💾 儲存清單 Save List（下載 Download watchlist.json）</button>
+    <button class="btn-save" style="background:var(--muted);margin-top:8px" onclick="resetToken()">🔑 重設 GitHub Token / Reset GitHub Token</button>
   </div>
+
+  <div class="section" id="tab-guide"></div>
 
 </div>
 
@@ -287,6 +291,7 @@ async function loadAll() {
 function renderAll() {
   renderMorning();
   renderRevenue();
+  renderManage();
   document.getElementById('tab-guide').innerHTML = renderGuide();
 
   const t = holdingData?.generated || washData?.generated || revData?.generated || "尚未更新";
@@ -569,18 +574,26 @@ function renderRevenue() {
 }
 
 // ── 自選管理 ─────────────────────────────────────────────────
+const GROUP_LABELS = {
+  '半導體': '半導體 Semiconductors',
+  '傳產電子': '傳產電子 Traditional & Electronics',
+  '多元': '多元 Diversified',
+  '消費電信': '消費電信 Consumer & Telecom',
+  '其他': '其他 Other',
+};
+
 function renderManage() {
   const el = document.getElementById("manage-content");
   const groups = {};
 
   // 持倉區
   let html = `<div class="wl-group">
-    <div class="wl-group-title"><span>📊 持倉</span></div>`;
+    <div class="wl-group-title"><span>📊 持倉 Holdings</span></div>`;
   watchlist.holdings.forEach((h, i) => {
     html += `<div class="wl-item">
       <div class="wl-code">${h.code}</div>
       <div class="wl-name">${h.name} ${h.is_etf ? '<span class="holding-badge">ETF</span>' : ''}</div>
-      <button class="btn-del" onclick="removeHolding(${i})">刪除</button>
+      <button class="btn-del" onclick="removeHolding(${i})">刪除 Delete</button>
     </div>`;
   });
   html += `</div>`;
@@ -592,14 +605,15 @@ function renderManage() {
   });
 
   for (const [grp, stocks] of Object.entries(groups)) {
+    const grpLabel = GROUP_LABELS[grp] || grp;
     html += `<div class="wl-group">
-      <div class="wl-group-title"><span>${grp}</span><span style="color:var(--muted)">${stocks.length} 支</span></div>`;
-    stocks.forEach((s, i) => {
+      <div class="wl-group-title"><span>${grpLabel}</span><span style="color:var(--muted)">${stocks.length} 支 stocks</span></div>`;
+    stocks.forEach((s) => {
       const idx = watchlist.watchlist.findIndex(x => x.code === s.code);
       html += `<div class="wl-item">
         <div class="wl-code">${s.code}</div>
         <div class="wl-name">${s.name}</div>
-        <button class="btn-del" onclick="removeStock(${idx})">刪除</button>
+        <button class="btn-del" onclick="removeStock(${idx})">刪除 Delete</button>
       </div>`;
     });
     html += `</div>`;
