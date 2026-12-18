@@ -123,7 +123,25 @@ def main():
     destination = Path("data/report.json")
     destination.parent.mkdir(exist_ok=True)
     destination.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_local_fallback()
     print(f"Updated {destination}: TX={market['date']}; stocks={[s['as_of_date'] for s in stocks]}")
+
+
+def write_local_fallback():
+    """Keep file:// previews usable without changing live-first fetching."""
+    paths = {
+        "report": "data/report.json",
+        "holding": "data/holding_radar.json",
+        "wash": "data/wash_radar.json",
+        "revenue": "data/revenue.json",
+        "watchlist": "watchlist.json",
+    }
+    snapshot = {key: json.loads(Path(path).read_text(encoding="utf-8"))
+                for key, path in paths.items()}
+    Path("data/report-fallback.js").write_text(
+        "window.STOCK_LOCAL_FALLBACK = " + json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")) + ";\n",
+        encoding="utf-8",
+    )
 
 
 if __name__ == "__main__":

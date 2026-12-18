@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>dk 投資雷達</title>
+<title>dk 投資雷達 Stock Radar</title>
 
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#3b82f6">
@@ -31,7 +31,7 @@
   .update-time { font-size:11px; color:var(--muted); margin-top:4px; display:flex; align-items:center; gap:8px; }
   .btn-refresh { background:none; border:1px solid var(--border); border-radius:6px; padding:2px 8px; font-size:11px; color:var(--muted); cursor:pointer; }
   .btn-refresh:active { opacity:0.6; }
-  .btn-update { background:var(--accent); border:none; border-radius:6px; padding:3px 10px; font-size:11px; color:#fff; cursor:pointer; font-family:'Microsoft JhengHei',sans-serif; }
+  .btn-update { background:var(--accent); border:none; border-radius:6px; padding:3px 10px; font-size:11px; color:#fff; cursor:pointer; font-family:'Microsoft JhengHei',sans-serif; white-space:nowrap; }
   .btn-update:disabled { opacity:0.6; cursor:default; }
   @keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
 
@@ -44,6 +44,17 @@
   .content { padding:12px; }
   .section { display:none; }
   .section.active { display:block; }
+  .gem-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .gem-grid > .card { min-width:0; }
+  .gem-note { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; margin-bottom:10px; }
+  .gem-value { font-size:22px; font-weight:700; }
+  .gem-change { font-size:12px; color:var(--muted); margin-top:4px; }
+  .gem-badge { display:inline-block; border-radius:20px; background:var(--surface2); color:var(--text); padding:3px 8px; }
+  .gem-bar { height:8px; background:var(--surface2); border-radius:8px; overflow:hidden; margin-top:8px; }
+  .gem-bar > div { height:100%; background:var(--accent); }
+  .gem-guide table { width:100%; border-collapse:collapse; font-size:12px; margin:8px 0 14px; }
+  .gem-guide th, .gem-guide td { border:1px solid var(--border); padding:6px; text-align:left; }
+  .gem-guide h2 { font-size:14px; margin:14px 0 6px; }
 
   /* Cards */
   .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; margin-bottom:10px; overflow:hidden; }
@@ -124,41 +135,31 @@
 
 <div class="header">
   <div class="header-top">
-    <div class="logo">dk <span>投資雷達</span></div>
+    <div class="logo">dk <span>投資雷達 Stock Radar</span></div>
     <div id="header-badge"></div>
   </div>
   <div class="update-time">
     <span id="update-time">載入中...</span>
     <button class="btn-refresh" id="btn-refresh" onclick="refreshData()" title="重新載入已發布資料">↻</button>
-    <button class="btn-update" id="btn-update" onclick="triggerAndRefresh()" title="執行最新資料分析">🔄 更新資料</button>
+    <button class="btn-update" id="btn-update" onclick="triggerAndRefresh()" title="執行最新資料分析 Run Latest Analysis">🔄 更新資料 Refresh Data</button>
   </div>
 </div>
 
 <div class="tabs">
-  <div class="tab active" onclick="switchTab('holdings',this)">📊 持倉</div>
-  <div class="tab" onclick="switchTab('signals',this)">🎯 訊號</div>
-  <div class="tab" onclick="switchTab('revenue',this)">📈 營收</div>
-  <div class="tab" onclick="switchTab('manage',this)">⚙️ 自選</div>
+  <div class="tab active" onclick="switchTab('market',this)">大盤 Market</div>
+  <div class="tab" onclick="switchTab('2330',this)">2330</div>
+  <div class="tab" onclick="switchTab('006208',this)">006208</div>
+  <div class="tab" onclick="switchTab('00878',this)">00878</div>
+  <div class="tab" onclick="switchTab('revenue',this)">營收 Revenue</div>
+  <div class="tab" onclick="switchTab('guide',this)">說明 Guide</div>
 </div>
 
 <div class="content">
 
-  <!-- 持倉 Tab -->
-  <div class="section active" id="tab-holdings">
-    <div id="morning-content"></div>
-    <div class="loading" id="holdings-loading">
-      <div class="spinner"></div><br>載入中...
-    </div>
-    <div id="holdings-content" style="display:none"></div>
-  </div>
-
-  <!-- 訊號 Tab -->
-  <div class="section" id="tab-signals">
-    <div class="loading" id="signals-loading">
-      <div class="spinner"></div><br>載入中...
-    </div>
-    <div id="signals-content" style="display:none"></div>
-  </div>
+  <div class="section active" id="tab-market"></div>
+  <div class="section" id="tab-2330"></div>
+  <div class="section" id="tab-006208"></div>
+  <div class="section" id="tab-00878"></div>
 
   <!-- 營收 Tab -->
   <div class="section" id="tab-revenue">
@@ -168,9 +169,8 @@
     <div id="revenue-content" style="display:none"></div>
   </div>
 
-  <!-- 自選管理 Tab -->
-  <div class="section" id="tab-manage">
-    <div class="notice">💡 新增或刪除（持倉或自選股）後按「儲存清單」，下載 watchlist.json 並上傳到 GitHub repo 根目錄，下次 Python 跑分析時會自動讀取新清單</div>
+  <div class="section" id="tab-guide"></div>
+  <div style="display:none" aria-hidden="true">
     <div id="manage-content"></div>
     <div class="add-form">
       <h4>➕ 新增持倉</h4>
@@ -208,10 +208,12 @@
 
 </div>
 
+<script src="./data/report-fallback.js"></script>
 <script>
 const REPO = "dksbluesky/dk_stock_watch_claude";
 // 用 GitHub API 抓資料，繞過 CDN 快取
 const API  = `https://api.github.com/repos/${REPO}/contents`;
+const localFallback = window.STOCK_LOCAL_FALLBACK || {};
 
 let watchlist   = { holdings: [], watchlist: [] };
 let washData    = null;
@@ -252,31 +254,31 @@ async function loadAll() {
   try {
     watchlist = await fetchGitHub("watchlist.json");
   } catch(e) {
-    console.warn("watchlist 載入失敗:", e);
+    watchlist = localFallback.watchlist || watchlist;
   }
 
   try {
     washData = await fetchGitHub("data/wash_radar.json");
   } catch(e) {
-    washData = null;
+    washData = localFallback.wash || null;
   }
 
   try {
     revData = await fetchGitHub("data/revenue.json");
   } catch(e) {
-    revData = null;
+    revData = localFallback.revenue || null;
   }
 
   try {
     holdingData = await fetchGitHub("data/holding_radar.json");
   } catch(e) {
-    holdingData = null;
+    holdingData = localFallback.holding || null;
   }
 
   try {
     morningData = await fetchGitHub("data/report.json");
   } catch(e) {
-    morningData = null;
+    morningData = localFallback.report || null;
   }
 
   renderAll();
@@ -284,13 +286,11 @@ async function loadAll() {
 
 function renderAll() {
   renderMorning();
-  renderHoldings();
-  renderSignals();
   renderRevenue();
-  renderManage();
+  document.getElementById('tab-guide').innerHTML = renderGuide();
 
   const t = holdingData?.generated || washData?.generated || revData?.generated || "尚未更新";
-  document.getElementById("update-time").textContent = `更新：${t}`;
+  document.getElementById("update-time").textContent = `更新 Updated: ${t}`;
 }
 
 function renderMorning() {
@@ -298,15 +298,72 @@ function renderMorning() {
   const stocks = morningData?.stocks || [];
   const value = n => typeof n === 'number' ? n.toLocaleString() : '—';
   const row = (label, content) => `<div class="status-row">${label}: ${content}</div>`;
-  const cards = [
-    `<div class="card"><div class="card-header"><div class="card-title">TX Net OI</div></div><div class="card-body"><div class="stat-value">${value(market.futures_net)}</div>${row('Data Date', market.date || '—')}</div></div>`,
-    `<div class="card"><div class="card-header"><div class="card-title">Margin Balance</div></div><div class="card-body"><div class="stat-value">${value(market.margin_total_yi)} 億</div>${row('Data Date', market.margin_total_date || '—')}</div></div>`,
-  ];
-  for (const holding of watchlist.holdings) {
-    const stock = stocks.find(s => s.code === holding.code);
-    cards.push(`<div class="card"><div class="card-header"><div class="card-title">${holding.code} ${holding.name}</div></div><div class="card-body">${row('Margin Balance', stock?.ok ? value(stock.margin) + ' 張' : '—')}${row('Short Balance', stock?.ok ? value(stock.short_sale) + ' 張' : '—')}${row('Data Date', stock?.ok ? stock.as_of_date : '—')}</div></div>`);
+  document.getElementById('tab-market').innerHTML = [
+    `<div class="card"><div class="card-header"><div class="card-title">大台淨未平倉 TX Net OI</div></div><div class="card-body"><div class="stat-value">${value(market.futures_net)}</div>${row('資料日期 Data Date', market.date || '—')}</div></div>`,
+    `<div class="card"><div class="card-header"><div class="card-title">大盤融資餘額 Margin Balance</div></div><div class="card-body"><div class="stat-value">${value(market.margin_total_yi)} 億</div>${row('資料日期 Data Date', market.margin_total_date || '—')}</div></div>`,
+  ].join('');
+  for (const code of ['2330', '006208', '00878']) {
+    const stock = stocks.find(s => s.code === code && s.ok);
+    const chip = holdingData?.holdings?.find(h => h.code === code && h.date?.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3') === stock?.as_of_date);
+    const washDate = washData?.generated?.slice(0, 10).replaceAll('/', '-');
+    const wash = washDate === stock?.as_of_date ? washData?.results?.find(w => w.code === code) : null;
+    document.getElementById('tab-' + code).innerHTML = stock
+      ? renderStockPage(stock, chip, wash)
+      : `<div class="card"><div class="card-body">${row('資料日期 Data Date', '—')}</div></div>`;
   }
-  document.getElementById('morning-content').innerHTML = cards.join('');
+}
+
+function renderStockPage(s, h, wash) {
+  const change = (v, unit='') => `${v > 0 ? '↑ +' : v < 0 ? '↓ ' : ''}${Math.abs(v).toLocaleString()}${unit}`;
+  const block = (label, val, detail='') => `<div class="card"><div class="card-header"><div class="card-title">${label}</div></div><div class="card-body"><div class="gem-value">${val}</div>${detail ? `<div class="gem-change">${detail}</div>` : ''}</div></div>`;
+  const priceChange = s.price_change > 0 ? `▲ +${Math.abs(s.price_change).toFixed(2)}` : s.price_change < 0 ? `▼ ${Math.abs(s.price_change).toFixed(2)}` : '持平 Flat';
+  const volumeBadge = s.vol_abnormal ? '⚠️ 異常放量 High Volume' : '量能平穩 Normal Volume';
+  const barPct = Math.min(s.vol_ratio / 3 * 100, 100).toFixed(1);
+  return `
+    <div class="gem-note">籌碼情境以 ${s.as_of_date} 的收盤價與券資比計算；最新收盤價另列，不參與判定。</div>
+    ${block(`最新收盤價 Latest Close (${s.latest_price_date})`, s.latest_price_close.toFixed(2))}
+    <div class="gem-grid">
+      ${block('分析日收盤價 Analysis Close', s.price_close.toFixed(2), `<span class="gem-badge">${priceChange}</span>`)}
+      ${block('券資比 Short/Margin Ratio', `${s.chip_ratio_pct.toFixed(2)}%`, change(s.chip_ratio_diff_pct, '%'))}
+      ${block('融資餘額 Margin Balance', `${s.margin.toLocaleString()} 張`, change(s.margin_diff, ' 張'))}
+      ${block('借券餘額 Short Balance', `${s.short_sale.toLocaleString()} 張`, change(s.short_sale_diff, ' 張'))}
+    </div>
+    <div class="card"><div class="card-header"><div class="card-title">籌碼情境判定 Chip Scenario</div></div><div class="card-body">${s.chip_situation}</div></div>
+    <div class="card"><div class="card-header"><div class="card-title">20MA 量能倍數 20MA Volume Multiple</div></div><div class="card-body"><div class="gem-value">${s.vol_ratio.toFixed(2)} 倍</div><div class="gem-change"><span class="gem-badge">${volumeBadge}</span></div><div class="gem-bar"><div style="width:${barPct}%"></div></div></div></div>
+    <div class="card"><div class="card-header"><div class="card-title">🔍 籌碼面專業解析 Chip Analysis</div></div><div class="card-body">${s.vol_analysis}</div></div>
+    ${renderSignalDetail(s, h, wash)}`;
+}
+
+function renderSignalDetail(s, h, wash) {
+  const signal = h?.signals || {};
+  const v = n => n == null ? '—' : fmt(n);
+  const rows = [
+    ['① 外資買賣超 (Foreign Net)', h ? `${arrow(h.foreign_net)} ${v(h.foreign_net)}張` : '—', signal.foreign_flip],
+    ['② 三大法人 (Institutional Net)', h ? `${arrow(h.total_net)} ${v(h.total_net)}張` : '—', signal.total_positive],
+    ['③ 三大法人5日集中度 (5D Institutional Concentration)', h ? `${v(h.conc_5d)}%` : '—', signal.conc5_rising],
+    ['④ 三大法人20日集中度 (20D Institutional Concentration)', h ? `${v(h.conc_20d)}%` : '—', signal.conc20_positive],
+    ['⑤ 融資餘額 (Margin Balance)', h?.margin_balance != null ? `${h.margin_balance.toLocaleString()}張${h.short_balance != null ? ` (融券 Short ${h.short_balance.toLocaleString()})` : ''}` : '—', signal.margin_shrink],
+    ['⑥ 守支撐 (Support Held)', wash ? (wash.score >= 1 ? '✅' : '—') : '—', signal.price_support],
+  ];
+  const details = rows.map(([label, val, ok]) => `<div class="stock-row"><span class="stock-name">${label}</span><span>${val} ${ok === undefined ? '' : ok ? '✅' : '❌'}</span></div>`).join('');
+  const trend = h?.history_5d?.length >= 2 ? h.history_5d.map(d => v(d.total_net ?? d.foreign_net)).join(' → ') : '—';
+  return `<div class="card"><div class="card-header"><div class="card-title">${s.code} ${s.name}</div><span class="score-badge score-hot">${h ? `🔥 ${h.exhaustion ?? 0} 強烈訊號 Strong Signal` : '—'}</span></div><div class="card-body">${details}<div class="status-row">近期三法人 Recent Institutional Trend：${trend}</div></div></div>`;
+}
+
+function renderGuide() {
+  return `<div class="card gem-guide"><div class="card-body">
+    <h2>📌 籌碼情境判定 Chip Scenario</h2><p>比較今日 vs 昨日的「券資比變動」和「股價漲跌」，得出四種情境：</p>
+    <table><tr><th>券資比 Short/Margin Ratio</th><th>股價 Price</th><th>情境 Scenario</th><th>意涵 Meaning</th></tr>
+      <tr><td>↑ 上升</td><td>↑ 上漲</td><td>🔥 軋空啟動</td><td>空方被迫買回，助漲多頭氣勢</td></tr>
+      <tr><td>↓ 下降</td><td>↓ 下跌</td><td>⚠️ 殺多盤</td><td>多方認賠殺出，融資斷頭壓力大</td></tr>
+      <tr><td>↑ 上升</td><td>↓ 下跌</td><td>🐻 空頭壓制</td><td>看空者眾且正確，股價積弱不振</td></tr>
+      <tr><td>↓ 下降</td><td>↑ 上漲/持平</td><td>🏳️ 軋空結束</td><td>空方已補回，後續推升力道減弱</td></tr></table>
+    <p>券資比 Short/Margin Ratio：借券餘額 ÷ 融資餘額 × 100%</p><p>券資比變動 Ratio Change：今日券資比 − 昨日券資比</p>
+    <h2>📌 20MA 量能倍數 20MA Volume Multiple</h2><p>今日成交量 ÷ 近 20 日平均成交量，衡量量能是否異常：</p>
+    <table><tr><th>數值範圍 Range</th><th>判定 Status</th><th>說明 Explanation</th></tr><tr><td>&lt; 1.5 倍</td><td>🛡️ 量能平穩 Normal Volume</td><td>無明顯異常，市場觀望</td></tr><tr><td>≥ 1.5 倍</td><td>⚠️ 異常放量 High Volume</td><td>需進一步看漲跌方向判斷籌碼意涵</td></tr></table>
+    <h2>📌 籌碼面專業解析 Chip Analysis</h2><p>結合量能倍數與股價方向，給出三種文字解析：</p>
+    <table><tr><th>成交量 Volume</th><th>股價 Price</th><th>解析 Analysis</th></tr><tr><td>≥ 1.5 倍</td><td>↑ 上漲</td><td>🚀 異常放量上漲，券資比同步升高則具軋空潛力</td></tr><tr><td>≥ 1.5 倍</td><td>↓ 下跌</td><td>⚠️ 異常放量下跌，注意籌碼鬆動風險</td></tr><tr><td>&lt; 1.5 倍</td><td>任意</td><td>🛡️ 量能平穩，盤勢處於區間震盪</td></tr></table>
+  </div></div>`;
 }
 
 // ── 持倉 ────────────────────────────────────────────────────
@@ -500,11 +557,11 @@ function renderRevenue() {
 
   let html = "";
   if (myStocks.length) {
-    html += `<div class="card"><div class="card-header"><div class="card-title">⭐ 我的自選股</div></div>
+    html += `<div class="card"><div class="card-header"><div class="card-title">⭐ 我的自選股 My Watchlist</div></div>
       <div class="card-body">${renderRows(myStocks)}</div></div>`;
   }
   if (others.length) {
-    html += `<div class="card"><div class="card-header"><div class="card-title">📋 其他高成長標的 (YoY>20%)</div></div>
+    html += `<div class="card"><div class="card-header"><div class="card-title">📋 其他高成長標的 Other High-Growth Stocks (YoY>20%)</div></div>
       <div class="card-body">${renderRows(others.slice(0,20))}</div></div>`;
   }
 
@@ -589,7 +646,7 @@ function removeHolding(idx) {
 
 function resetToken() {
   localStorage.removeItem('gh_token');
-  alert('Token 已清除，下次按「🔄 更新資料」時會重新提示輸入');
+  alert('Token 已清除，下次按「🔄 更新資料 Refresh Data」時會重新提示輸入');
 }
 
 function saveWatchlist() {
@@ -650,15 +707,15 @@ async function triggerAndRefresh() {
     if (res.status === 401) {
       localStorage.removeItem('gh_token');
       alert('Token 無效，請重新輸入');
-      btn.disabled = false; setLabel('🔄 更新資料'); return;
+      btn.disabled = false; setLabel('🔄 更新資料 Refresh Data'); return;
     }
     if (res.status !== 204) {
       alert(`觸發失敗：HTTP ${res.status}`);
-      btn.disabled = false; setLabel('🔄 更新資料'); return;
+      btn.disabled = false; setLabel('🔄 更新資料 Refresh Data'); return;
     }
   } catch(e) {
     alert(`觸發失敗：${e.message}`);
-    btn.disabled = false; setLabel('🔄 更新資料'); return;
+    btn.disabled = false; setLabel('🔄 更新資料 Refresh Data'); return;
   }
 
   // 2. Poll every 15s (up to 6 min) for the run to complete
@@ -679,7 +736,7 @@ async function triggerAndRefresh() {
       if (run && run.status === 'completed') {
         if (run.conclusion !== 'success') {
           alert(`分析未完成：${run.conclusion || 'unknown'}。請到 GitHub Actions 查看記錄。`);
-          btn.disabled = false; setLabel('🔄 更新資料'); return;
+          btn.disabled = false; setLabel('🔄 更新資料 Refresh Data'); return;
         }
         completed = true;
         break;
@@ -699,7 +756,7 @@ async function triggerAndRefresh() {
 
   if (!completed) {
     alert('等待超過 6 分鐘；分析可能仍在執行，請稍後按 ↻ 重新載入。');
-    btn.disabled = false; setLabel('🔄 更新資料'); return;
+    btn.disabled = false; setLabel('🔄 更新資料 Refresh Data'); return;
   }
 
   // 3. Auto-refresh data
@@ -730,7 +787,7 @@ async function triggerAndRefresh() {
 
   alert('最新資料已更新。');
   btn.disabled = false;
-  setLabel('🔄 更新資料');
+  setLabel('🔄 更新資料 Refresh Data');
 }
 
 async function refreshData() {
