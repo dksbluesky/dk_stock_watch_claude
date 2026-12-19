@@ -7,7 +7,12 @@
     "margin_total_date": "2026-12-18",
     "margin_total_yi": 4219.64,
     "margin_total_diff_yi": -25.62,
-    "margin_total_sentiment": "趨於保守"
+    "margin_total_sentiment": "趨於保守",
+    "inst_foreign_yi": 207.7,
+    "inst_trust_yi": -10.8,
+    "inst_dealer_yi": 17.8,
+    "inst_total_yi": 214.7,
+    "inst_date": "2026-12-18"
   },
   "stocks": [
     {

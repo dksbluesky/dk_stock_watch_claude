@@ -32,6 +32,53 @@ def get_finmind_data(dataset, data_id=None):
     return pd.DataFrame(payload.get("data", []))
 
 
+def _parse_twse_num(val):
+    return int(str(val).replace(",", "").strip())
+
+
+def fetch_institutional_flows(target_date):
+    base_dt = datetime.strptime(target_date, "%Y-%m-%d")
+    for offset in range(10):
+        dt = base_dt - timedelta(days=offset)
+        day_str = dt.strftime("%Y%m%d")
+        try:
+            resp = requests.get(
+                "https://www.twse.com.tw/rwd/zh/fund/BFI82U",
+                params={"dayDate": day_str, "type": "day", "response": "json"},
+                timeout=15,
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+        except Exception:
+            continue
+        if payload.get("stat") != "OK" or not payload.get("data"):
+            continue
+        rows = {str(r[0]).strip(): _parse_twse_num(r[3]) for r in payload["data"] if len(r) >= 4}
+        foreign = rows.get("外資及陸資(不含外資自營商)")
+        trust = rows.get("投信")
+        total = rows.get("合計")
+        if "自營商(自行買賣)" in rows or "自營商(避險)" in rows:
+            dealer = rows.get("自營商(自行買賣)", 0) + rows.get("自營商(避險)", 0)
+        else:
+            dealer = rows.get("自營商")
+        if None in (foreign, trust, dealer, total):
+            continue
+        return {
+            "inst_foreign_yi": round(foreign / 1e8, 1),
+            "inst_trust_yi": round(trust / 1e8, 1),
+            "inst_dealer_yi": round(dealer / 1e8, 1),
+            "inst_total_yi": round(total / 1e8, 1),
+            "inst_date": dt.strftime("%Y-%m-%d"),
+        }
+    return {
+        "inst_foreign_yi": None,
+        "inst_trust_yi": None,
+        "inst_dealer_yi": None,
+        "inst_total_yi": None,
+        "inst_date": None,
+    }
+
+
 def fetch_market():
     futures = get_finmind_data("TaiwanFuturesInstitutionalInvestors", "TX")
     for column in ("institutional_investors", "name"):
@@ -49,14 +96,17 @@ def fetch_market():
         raise ValueError("Market margin balance is unavailable")
     latest_margin = margin.iloc[-1]
     margin_diff = round((latest_margin["TodayBalance"] - latest_margin["YesBalance"]) / 1e8, 2)
+    market_date = str(futures.iloc[-1]["date"])
+    inst = fetch_institutional_flows(market_date)
     return {
-        "date": str(futures.iloc[-1]["date"]),
+        "date": market_date,
         "futures_net": int(net.iloc[-1]),
         "futures_diff": int(net.iloc[-1] - net.iloc[-2]),
         "margin_total_date": str(latest_margin["date"]),
         "margin_total_yi": round(latest_margin["TodayBalance"] / 1e8, 2),
         "margin_total_diff_yi": margin_diff,
         "margin_total_sentiment": "轉向積極" if margin_diff > 0 else "趨於保守",
+        **inst,
     }
 
 

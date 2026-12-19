@@ -15,137 +15,298 @@
       href="https://raw.githubusercontent.com/dksbluesky/dk_stock_watch_claude/main/static/icon.png">
 
 <style>
-  :root {
-    --bg: #f5f7fa; --surface: #ffffff; --surface2: #eef1f5;
-    --border: #e2e8f0; --accent: #3b82f6; --green: #10b981;
-    --orange: #f59e0b; --red: #ef4444; --text: #1e293b; --muted: #64748b;
+  :root,
+  [data-theme="dark"] {
+    --bg: #0b1220;
+    --surface: #111c2e;
+    --surface2: #17253b;
+    --border: #22344f;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.18);
+    --green: #2ecc71;
+    --green-soft: rgba(46, 204, 113, 0.16);
+    --orange: #f59e0b;
+    --orange-soft: rgba(245, 158, 11, 0.18);
+    --red: #ff5a4e;
+    --red-soft: rgba(255, 90, 78, 0.16);
+    --text: #e8eef7;
+    --muted: #8fa3bf;
+    --notice-bg: rgba(59, 130, 246, 0.14);
+    --notice-border: rgba(59, 130, 246, 0.35);
+    --notice-text: #bfdbfe;
+    --shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
   }
+  [data-theme="light"] {
+    --bg: #f4f6fa;
+    --surface: #ffffff;
+    --surface2: #eef2f8;
+    --border: #d7e0ee;
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.12);
+    --green: #0a8a4a;
+    --green-soft: rgba(10, 138, 74, 0.12);
+    --orange: #d97706;
+    --orange-soft: rgba(217, 119, 6, 0.12);
+    --red: #d92d20;
+    --red-soft: rgba(217, 45, 32, 0.12);
+    --text: #14213a;
+    --muted: #64748f;
+    --notice-bg: rgba(37, 99, 235, 0.08);
+    --notice-border: rgba(37, 99, 235, 0.25);
+    --notice-text: #1e40af;
+    --shadow: 0 2px 10px rgba(20, 33, 58, 0.05);
+  }
+
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body { background:var(--bg); color:var(--text); font-family:'Microsoft JhengHei',sans-serif; font-size:14px; max-width:600px; margin:0 auto; }
+  body {
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+    font-size:14px; line-height:1.5; max-width:1120px; margin:0 auto;
+    transition:background-color .18s ease, color .18s ease;
+  }
 
   /* Header */
-  .header { background:var(--surface); padding:14px 16px; border-bottom:1px solid var(--border); position:sticky; top:0; z-index:100; }
-  .header-top { display:flex; align-items:center; justify-content:space-between; }
-  .logo { font-size:18px; font-weight:700; color:var(--accent); }
-  .logo span { color:var(--green); }
-  .update-time { font-size:11px; color:var(--muted); margin-top:4px; display:flex; align-items:center; gap:8px; }
-  .btn-refresh { background:none; border:1px solid var(--border); border-radius:6px; padding:2px 8px; font-size:11px; color:var(--muted); cursor:pointer; }
-  .btn-refresh:active { opacity:0.6; }
-  .btn-update { background:var(--accent); border:none; border-radius:6px; padding:3px 10px; font-size:11px; color:#fff; cursor:pointer; font-family:'Microsoft JhengHei',sans-serif; white-space:nowrap; }
+  .header {
+    background:var(--surface); padding:14px 18px; border-bottom:1px solid var(--border);
+    position:sticky; top:0; z-index:100;
+  }
+  .header-row { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+  .header-left { min-width:0; }
+  .logo { font-size:19px; font-weight:700; color:var(--text); letter-spacing:-0.01em; }
+  .logo span { color:var(--accent); }
+  .header-meta {
+    font-size:12px; color:var(--muted); margin-top:4px;
+    display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;
+  }
+  .header-actions { display:flex; align-items:center; gap:8px; flex-shrink:0; flex-wrap:wrap; justify-content:flex-end; }
+  .btn-theme, .btn-refresh {
+    background:var(--surface2); border:1px solid var(--border); border-radius:8px;
+    padding:6px 10px; font-size:12px; font-weight:600; color:var(--text);
+    cursor:pointer; font-family:inherit; white-space:nowrap;
+  }
+  .btn-theme:hover, .btn-refresh:hover { border-color:var(--accent); }
+  .btn-refresh { padding:6px 9px; line-height:1; }
+  .btn-refresh:active, .btn-theme:active { opacity:0.75; }
+  .btn-update {
+    background:var(--accent); border:1px solid transparent; border-radius:8px;
+    padding:6px 12px; font-size:12px; font-weight:600; color:#ffffff;
+    cursor:pointer; font-family:inherit; white-space:nowrap;
+  }
   .btn-update:disabled { opacity:0.6; cursor:default; }
   @keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
 
-  /* Tabs */
-  .tabs { display:flex; background:var(--surface); border-bottom:1px solid var(--border); overflow-x:auto; }
-  .tab { flex:1; min-width:70px; padding:12px 8px; text-align:center; font-size:12px; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; }
-  .tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+  /* Pill Tabs */
+  .tabs-wrap {
+    padding:12px 18px 4px; background:var(--bg);
+    display:flex; gap:8px; overflow-x:auto; scrollbar-width:none;
+  }
+  .tabs-wrap::-webkit-scrollbar { display:none; }
+  .tab {
+    flex:0 0 auto; padding:7px 14px; border-radius:999px;
+    background:var(--surface); border:1px solid var(--border);
+    font-size:12px; font-weight:600; color:var(--muted);
+    cursor:pointer; white-space:nowrap; transition:all .15s ease;
+  }
+  .tab:hover { color:var(--text); border-color:var(--accent); }
+  .tab.active { background:var(--accent); border-color:var(--accent); color:#ffffff; }
 
   /* Content */
-  .content { padding:12px; }
+  .content { padding:12px 18px 28px; }
   .section { display:none; }
   .section.active { display:block; }
-  .gem-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-  .gem-grid > .card { min-width:0; }
-  .gem-note { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; margin-bottom:10px; }
-  .gem-value { font-size:22px; font-weight:700; }
+
+  /* Summary Grid (Market) */
+  .summary-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin-bottom:14px; }
+  .summary-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:16px; box-shadow:var(--shadow); min-width:0;
+  }
+  .summary-label { font-size:12px; font-weight:600; color:var(--muted); margin-bottom:8px; }
+  .summary-value { font-size:26px; font-weight:700; line-height:1.2; font-variant-numeric:tabular-nums; }
+  .summary-sub { font-size:12px; color:var(--muted); margin-top:8px; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
+  .inst-breakdown { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; margin-top:10px; padding-top:10px; border-top:1px solid var(--border); }
+  .inst-cell-label { font-size:11px; color:var(--muted); }
+  .inst-cell-val { font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; }
+
+  /* Taiwan colors: red = positive/buy, green = negative/sell */
+  .pos { color:var(--red); }
+  .neg { color:var(--green); }
+  .neu { color:var(--muted); }
+  .pill-tag {
+    display:inline-block; padding:2px 8px; border-radius:999px;
+    font-size:11px; font-weight:600; background:var(--surface2); color:var(--text);
+  }
+
+  /* Holdings Table */
+  .table-wrap { overflow-x:auto; }
+  .data-table { width:100%; border-collapse:collapse; font-size:13px; }
+  .data-table th {
+    text-align:left; font-size:11px; font-weight:600; color:var(--muted);
+    padding:8px 10px; border-bottom:1px solid var(--border); background:var(--surface2);
+    white-space:nowrap;
+  }
+  .data-table td { padding:10px; border-bottom:1px solid var(--border); vertical-align:middle; }
+  .data-table tr:last-child td { border-bottom:none; }
+  .data-table .num { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
+  .data-table th.num { text-align:right; }
+  .sub-note { font-size:11px; color:var(--muted); font-weight:400; }
+
+  /* Ticker / Detail Grids */
+  .gem-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin-bottom:12px; }
+  .gem-grid > .card { min-width:0; margin-bottom:0; }
+  .gem-note {
+    background:var(--surface2); border:1px solid var(--border); border-radius:10px;
+    padding:10px 12px; font-size:12px; color:var(--muted); margin-bottom:12px;
+  }
+  .gem-value { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; }
   .gem-change { font-size:12px; color:var(--muted); margin-top:4px; }
-  .gem-badge { display:inline-block; border-radius:20px; background:var(--surface2); color:var(--text); padding:3px 8px; }
-  .gem-bar { height:8px; background:var(--surface2); border-radius:8px; overflow:hidden; margin-top:8px; }
-  .gem-bar > div { height:100%; background:var(--accent); }
+  .gem-badge { display:inline-block; border-radius:999px; background:var(--surface2); color:var(--text); padding:3px 9px; font-size:12px; font-weight:600; }
+  .gem-bar { height:8px; background:var(--surface2); border-radius:8px; overflow:hidden; margin-top:10px; }
+  .gem-bar > div { height:100%; background:var(--accent); border-radius:8px; }
   .gem-guide table { width:100%; border-collapse:collapse; font-size:12px; margin:8px 0 14px; }
-  .gem-guide th, .gem-guide td { border:1px solid var(--border); padding:6px; text-align:left; }
-  .gem-guide h2 { font-size:14px; margin:14px 0 6px; }
+  .gem-guide th, .gem-guide td { border:1px solid var(--border); padding:7px 8px; text-align:left; }
+  .gem-guide th { background:var(--surface2); color:var(--muted); font-weight:600; }
+  .gem-guide h2 { font-size:14px; margin:14px 0 6px; color:var(--text); }
+  .gem-guide p { color:var(--muted); margin-bottom:6px; }
 
   /* Cards */
-  .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; margin-bottom:10px; overflow:hidden; }
-  .card-header { padding:12px 14px; display:flex; align-items:center; justify-content:space-between; }
-  .card-title { font-weight:600; font-size:14px; }
+  .card {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    margin-bottom:12px; overflow:hidden; box-shadow:var(--shadow);
+  }
+  .card-header { padding:13px 16px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .card-title { font-weight:700; font-size:14px; color:var(--text); }
   .card-sub { font-size:11px; color:var(--muted); margin-top:2px; }
-  .card-body { padding:0 14px 12px; }
+  .card-body { padding:0 16px 14px; }
 
   /* Stock row */
   .stock-row { display:flex; align-items:center; padding:10px 0; border-bottom:1px solid var(--border); gap:10px; }
   .stock-row:last-child { border-bottom:none; }
-  .stock-code { font-family:monospace; font-weight:700; color:var(--accent); width:42px; font-size:13px; flex-shrink:0; }
-  .stock-name { flex:1; font-size:13px; }
-  .stock-group { font-size:10px; color:var(--muted); }
-  .stock-score { text-align:right; flex-shrink:0; }
-  .score-badge { display:inline-block; padding:3px 8px; border-radius:20px; font-size:12px; font-weight:700; }
-  .score-hot    { background:rgba(239,68,68,.15);  color:#dc2626; }
-  .score-signal { background:rgba(245,158,11,.15); color:#d97706; }
-  .score-watch  { background:rgba(59,130,246,.15); color:#2563eb; }
+  .stock-code { font-family:monospace; font-weight:700; color:var(--accent); width:48px; font-size:13px; flex-shrink:0; }
+  .stock-name { flex:1; font-size:13px; min-width:0; }
+  .stock-group { font-size:11px; color:var(--muted); }
+  .stock-score { text-align:right; flex-shrink:0; font-variant-numeric:tabular-nums; }
+  .score-badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:700; }
+  .score-hot    { background:var(--red-soft); color:var(--red); }
+  .score-signal { background:var(--orange-soft); color:var(--orange); }
+  .score-watch  { background:var(--accent-soft); color:var(--accent); }
   .score-none   { background:var(--surface2); color:var(--muted); }
 
   /* Status */
-  .status-row { font-size:12px; color:var(--muted); padding:4px 0 0; }
-  .signal-item { font-size:11px; color:#64748b; padding:2px 0; }
+  .status-row { font-size:12px; color:var(--muted); padding:6px 0 0; }
+  .signal-item { font-size:12px; color:var(--muted); padding:2px 0; }
 
   /* Holding special */
-  .holding-badge { font-size:10px; background:rgba(16,185,129,.15); color:var(--green); padding:2px 6px; border-radius:4px; }
+  .holding-badge { font-size:10px; font-weight:700; background:var(--green-soft); color:var(--green); padding:2px 7px; border-radius:999px; }
 
   /* Stats bar */
-  .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
-  .stat-card { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+  .stat-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:12px; }
   .stat-label { font-size:11px; color:var(--muted); margin-bottom:4px; }
   .stat-value { font-size:20px; font-weight:700; }
   .stat-value.green { color:var(--green); }
   .stat-value.orange { color:var(--orange); }
 
   /* Watchlist manager */
-  .wl-group { margin-bottom:16px; }
-  .wl-group-title { font-size:12px; color:var(--muted); margin-bottom:8px; padding:6px 0; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; }
+  .wl-group {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:12px 16px; margin-bottom:12px; box-shadow:var(--shadow);
+  }
+  .wl-group-title {
+    font-size:12px; font-weight:700; color:var(--muted); margin-bottom:8px; padding-bottom:8px;
+    border-bottom:1px solid var(--border); display:flex; justify-content:space-between;
+  }
   .wl-item { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); }
   .wl-item:last-child { border-bottom:none; }
-  .wl-code { font-family:monospace; color:var(--accent); font-size:13px; font-weight:700; width:42px; }
-  .wl-name { flex:1; font-size:13px; }
-  .btn-del { background:rgba(239,68,68,.15); border:none; color:#dc2626; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; }
-  .btn-del:active { background:rgba(239,68,68,.3); }
+  .wl-code { font-family:monospace; color:var(--accent); font-size:13px; font-weight:700; width:50px; flex-shrink:0; }
+  .wl-name { flex:1; font-size:13px; min-width:0; }
+  .btn-del {
+    background:var(--red-soft); border:none; color:var(--red); border-radius:6px;
+    padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer; flex-shrink:0;
+  }
+  .btn-del:active { opacity:0.75; }
 
   /* Add form */
-  .add-form { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px; margin-top:12px; }
+  .add-form {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:14px 16px; margin-top:12px; box-shadow:var(--shadow);
+  }
   .add-form h4 { font-size:13px; margin-bottom:10px; color:var(--text); }
   .form-row { display:flex; gap:8px; margin-bottom:8px; align-items:center; }
-  .form-input { flex:1; min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:var(--text); font-size:13px; font-family:'Microsoft JhengHei',sans-serif; }
+  .form-row:last-child { margin-bottom:0; }
+  .form-input {
+    flex:1; min-width:0; background:var(--surface2); border:1px solid var(--border);
+    border-radius:8px; padding:8px 10px; color:var(--text); font-size:13px; font-family:inherit;
+  }
+  .form-input::placeholder { color:var(--muted); }
   .form-input:focus { outline:none; border-color:var(--accent); }
-  .form-select { flex:1; min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:var(--text); font-size:13px; }
-  .btn-add { background:var(--accent); border:none; color:#fff; border-radius:6px; padding:8px 16px; font-size:13px; cursor:pointer; font-family:'Microsoft JhengHei',sans-serif; white-space:nowrap; flex-shrink:0; }
-  .btn-add:active { background:#2563eb; }
-  .btn-save { width:100%; background:var(--green); border:none; color:#fff; border-radius:8px; padding:12px; font-size:14px; font-weight:600; cursor:pointer; margin-top:12px; font-family:'Microsoft JhengHei',sans-serif; }
-  .btn-save:active { background:#059669; }
+  .form-select {
+    flex:1; min-width:0; background:var(--surface2); border:1px solid var(--border);
+    border-radius:8px; padding:8px 10px; color:var(--text); font-size:13px; font-family:inherit;
+  }
+  .btn-add {
+    background:var(--accent); border:none; color:#ffffff; border-radius:8px;
+    padding:8px 16px; font-size:13px; font-weight:600; cursor:pointer;
+    font-family:inherit; white-space:nowrap; flex-shrink:0;
+  }
+  .btn-add:active { opacity:0.85; }
+  .btn-save {
+    width:100%; background:var(--green); border:none; color:#ffffff; border-radius:10px;
+    padding:12px; font-size:14px; font-weight:700; cursor:pointer; margin-top:12px; font-family:inherit;
+  }
+  .btn-save:active { opacity:0.85; }
+  .btn-reset-token {
+    width:100%; background:var(--surface2); border:1px solid var(--border); color:var(--text);
+    border-radius:10px; padding:11px; font-size:13px; font-weight:600; cursor:pointer; margin-top:8px; font-family:inherit;
+  }
 
-  /* Empty state */
+  /* Empty & Loading */
   .empty { text-align:center; padding:40px 20px; color:var(--muted); font-size:13px; }
-
-  /* Loading */
   .loading { text-align:center; padding:30px; color:var(--muted); }
   .spinner { display:inline-block; width:20px; height:20px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; margin-bottom:8px; }
-  @keyframes spin { to { transform:rotate(360deg); } }
-
-  /* Chip grid */
-  .chip-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px; }
-  .chip-cell { background:var(--surface2); border-radius:6px; padding:8px; }
-  .chip-label { font-size:10px; color:var(--muted); margin-bottom:2px; }
-  .chip-val { font-size:13px; font-weight:600; }
 
   /* Notice */
-  .notice { background:rgba(59,130,246,.1); border:1px solid rgba(59,130,246,.3); border-radius:8px; padding:10px 12px; font-size:12px; color:#1d4ed8; margin-bottom:12px; }
+  .notice {
+    background:var(--notice-bg); border:1px solid var(--notice-border); border-radius:10px;
+    padding:10px 12px; font-size:12px; color:var(--notice-text); margin-bottom:12px;
+  }
+
+  @media (max-width: 720px) {
+    .summary-grid { grid-template-columns:1fr; }
+    .gem-grid { grid-template-columns:1fr; }
+    .header { padding:12px 14px; }
+    .tabs-wrap { padding:10px 14px 4px; }
+    .content { padding:10px 14px 24px; }
+  }
 </style>
+<script>
+(function() {
+  var saved = localStorage.getItem('dk_theme');
+  var theme = (saved === 'light' || saved === 'dark') ? saved : 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
+})();
+</script>
 </head>
 <body>
 
 <div class="header">
-  <div class="header-top">
-    <div class="logo">dk <span>投資雷達 Stock Radar</span></div>
-    <div id="header-badge"></div>
-  </div>
-  <div class="update-time">
-    <span id="update-time">載入中...</span>
-    <button class="btn-refresh" id="btn-refresh" onclick="refreshData()" title="重新載入已發布資料">↻</button>
-    <button class="btn-update" id="btn-update" onclick="triggerAndRefresh()" title="執行最新資料分析 Run Latest Analysis">🔄 更新資料 Refresh Data</button>
+  <div class="header-row">
+    <div class="header-left">
+      <div class="logo">DK <span>Stock Radar</span></div>
+      <div class="header-meta">
+        <span id="data-date">資料日期 Data Date: —</span>
+        <span id="update-time">更新 Updated: 載入中...</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn-theme" id="btn-theme" onclick="toggleTheme()">淺色 Light</button>
+      <button class="btn-refresh" id="btn-refresh" onclick="refreshData()" title="重新載入已發布資料">↻</button>
+      <button class="btn-update" id="btn-update" onclick="triggerAndRefresh()" title="執行最新資料分析 Run Latest Analysis">更新 Refresh</button>
+    </div>
   </div>
 </div>
 
-<div class="tabs">
+<div class="tabs-wrap" role="tablist">
   <div class="tab active" onclick="switchTab('market',this)">大盤 Market</div>
   <div class="tab" onclick="switchTab('2330',this)">2330</div>
   <div class="tab" onclick="switchTab('006208',this)">006208</div>
@@ -205,7 +366,7 @@
       </div>
     </div>
     <button class="btn-save" onclick="saveWatchlist()">💾 儲存清單 Save List（下載 Download watchlist.json）</button>
-    <button class="btn-save" style="background:var(--muted);margin-top:8px" onclick="resetToken()">🔑 重設 GitHub Token / Reset GitHub Token</button>
+    <button class="btn-reset-token" onclick="resetToken()">🔑 重設 GitHub Token / Reset GitHub Token</button>
   </div>
 
   <div class="section" id="tab-guide"></div>
@@ -288,13 +449,27 @@ async function loadAll() {
   renderAll();
 }
 
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('dk_theme', theme);
+  const btn = document.getElementById('btn-theme');
+  if (btn) btn.textContent = theme === 'dark' ? '淺色 Light' : '深色 Dark';
+}
+
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
+}
+
 function renderAll() {
   renderMorning();
   renderRevenue();
   renderManage();
   document.getElementById('tab-guide').innerHTML = renderGuide();
 
-  const t = holdingData?.generated || washData?.generated || revData?.generated || "尚未更新";
+  const dataDate = morningData?.market?.date || holdingData?.date || '—';
+  const t = morningData?.generated || holdingData?.generated || washData?.generated || revData?.generated || "尚未更新";
+  document.getElementById("data-date").textContent = `資料日期 Data Date: ${dataDate}`;
   document.getElementById("update-time").textContent = `更新 Updated: ${t}`;
 }
 
@@ -302,11 +477,75 @@ function renderMorning() {
   const market = morningData?.market || {};
   const stocks = morningData?.stocks || [];
   const value = n => typeof n === 'number' ? n.toLocaleString() : '—';
+  const signed = (n, unit='') => typeof n === 'number'
+    ? `${n > 0 ? '+' : ''}${n.toLocaleString()}${unit}`
+    : '—';
+  const twColor = n => typeof n === 'number' ? (n > 0 ? 'pos' : n < 0 ? 'neg' : 'neu') : 'neu';
   const row = (label, content) => `<div class="status-row">${label}: ${content}</div>`;
-  document.getElementById('tab-market').innerHTML = [
-    `<div class="card"><div class="card-header"><div class="card-title">大台淨未平倉 TX Net OI</div></div><div class="card-body"><div class="stat-value">${value(market.futures_net)}</div>${row('資料日期 Data Date', market.date || '—')}</div></div>`,
-    `<div class="card"><div class="card-header"><div class="card-title">大盤融資餘額 Margin Balance</div></div><div class="card-body"><div class="stat-value">${value(market.margin_total_yi)} 億</div>${row('資料日期 Data Date', market.margin_total_date || '—')}</div></div>`,
-  ].join('');
+
+  const instTotal = market.inst_total_yi;
+  const instForeign = market.inst_foreign_yi;
+  const instTrust = market.inst_trust_yi;
+  const instDealer = market.inst_dealer_yi;
+
+  const summaryHtml = `<div class="summary-grid">
+    <div class="summary-card">
+      <div class="summary-label">外資台指淨部位 TX Net OI</div>
+      <div class="summary-value ${twColor(market.futures_net)}">${typeof market.futures_net === 'number' ? `${market.futures_net.toLocaleString()} 口` : '—'}</div>
+      <div class="summary-sub">
+        <span>日變動 Change: <strong class="${twColor(market.futures_diff)}">${signed(market.futures_diff, ' 口')}</strong></span>
+      </div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-label">融資餘額 Margin Balance</div>
+      <div class="summary-value">${typeof market.margin_total_yi === 'number' ? `${market.margin_total_yi.toLocaleString()} 億` : '—'}</div>
+      <div class="summary-sub">
+        <span>日變動 Change: <strong class="${twColor(market.margin_total_diff_yi)}">${signed(market.margin_total_diff_yi, ' 億')}</strong></span>
+        ${market.margin_total_sentiment ? `<span class="pill-tag">${market.margin_total_sentiment}</span>` : ''}
+      </div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-label">三大法人 Institutional</div>
+      <div class="summary-value ${twColor(instTotal)}">${typeof instTotal === 'number' ? `${signed(instTotal, ' 億')}` : '—'}</div>
+      ${market.inst_date && market.inst_date !== market.date ? `<div class="summary-sub"><span>資料日期 Date: ${market.inst_date}</span></div>` : ''}
+      <div class="inst-breakdown">
+        <div><div class="inst-cell-label">外資 Foreign</div><div class="inst-cell-val ${twColor(instForeign)}">${signed(instForeign, ' 億')}</div></div>
+        <div><div class="inst-cell-label">投信 Trust</div><div class="inst-cell-val ${twColor(instTrust)}">${signed(instTrust, ' 億')}</div></div>
+        <div><div class="inst-cell-label">自營 Dealer</div><div class="inst-cell-val ${twColor(instDealer)}">${signed(instDealer, ' 億')}</div></div>
+      </div>
+    </div>
+  </div>`;
+
+  const holdingRows = ['006208', '2330', '00878'].map(code => {
+    const stock = stocks.find(s => s.code === code);
+    const chip = holdingData?.holdings?.find(h => h.code === code);
+    const name = stock?.name || chip?.name || '';
+    const instNet = chip?.total_net;
+    const marginBal = stock?.margin ?? chip?.margin_balance;
+    const marginDiff = stock?.margin_diff;
+    return `<tr>
+      <td><span class="stock-code">${code}</span> <span class="sub-note">${name}</span></td>
+      <td class="num ${twColor(instNet)}">${typeof instNet === 'number' ? `${signed(instNet)} 張` : '—'}</td>
+      <td class="num">${typeof marginBal === 'number' ? `${marginBal.toLocaleString()} 張` : '—'}${typeof marginDiff === 'number' ? ` <span class="sub-note ${twColor(marginDiff)}">(${signed(marginDiff)})</span>` : ''}</td>
+    </tr>`;
+  }).join('');
+
+  const holdingsTableHtml = `<div class="card">
+    <div class="card-header"><div class="card-title">持倉法人與融資概覽 Holdings Institutional &amp; Margin</div></div>
+    <div class="card-body table-wrap">
+      <table class="data-table">
+        <thead><tr><th>標的 Ticker</th><th class="num">三大法人買賣超 Institutional (張)</th><th class="num">融資餘額 Margin (張)</th></tr></thead>
+        <tbody>${holdingRows}</tbody>
+      </table>
+    </div>
+  </div>`;
+
+  const detailHtml = `<div class="gem-grid">
+    <div class="card"><div class="card-header"><div class="card-title">大台淨未平倉 TX Net OI</div></div><div class="card-body"><div class="stat-value ${twColor(market.futures_net)}">${value(market.futures_net)}</div>${row('資料日期 Data Date', market.date || '—')}</div></div>
+    <div class="card"><div class="card-header"><div class="card-title">大盤融資餘額 Margin Balance</div></div><div class="card-body"><div class="stat-value">${value(market.margin_total_yi)} 億</div>${row('資料日期 Data Date', market.margin_total_date || '—')}</div></div>
+  </div>`;
+
+  document.getElementById('tab-market').innerHTML = summaryHtml + holdingsTableHtml + detailHtml;
   for (const code of ['2330', '006208', '00878']) {
     const stock = stocks.find(s => s.code === code && s.ok);
     const chip = holdingData?.holdings?.find(h => h.code === code && h.date?.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3') === stock?.as_of_date);
@@ -555,7 +794,7 @@ function renderRevenue() {
       </div>
       <div class="stock-score">
         <div style="font-size:12px;font-family:monospace">${rev}億</div>
-        <div style="font-size:12px;color:${yoy>=20?'#d97706':'#64748b'}">${icon} ${yoy.toFixed(1)}%</div>
+        <div style="font-size:12px;color:${yoy>=20?'var(--orange)':'var(--muted)'}">${icon} ${yoy.toFixed(1)}%</div>
       </div>
     </div>`;
   }).join("");
@@ -721,15 +960,15 @@ async function triggerAndRefresh() {
     if (res.status === 401) {
       localStorage.removeItem('gh_token');
       alert('Token 無效，請重新輸入');
-      btn.disabled = false; setLabel('🔄 更新資料 Refresh Data'); return;
+      btn.disabled = false; setLabel('更新 Refresh'); return;
     }
     if (res.status !== 204) {
       alert(`觸發失敗：HTTP ${res.status}`);
-      btn.disabled = false; setLabel('🔄 更新資料 Refresh Data'); return;
+      btn.disabled = false; setLabel('更新 Refresh'); return;
     }
   } catch(e) {
     alert(`觸發失敗：${e.message}`);
-    btn.disabled = false; setLabel('🔄 更新資料 Refresh Data'); return;
+    btn.disabled = false; setLabel('更新 Refresh'); return;
   }
 
   // 2. Poll every 15s (up to 6 min) for the run to complete
@@ -750,7 +989,7 @@ async function triggerAndRefresh() {
       if (run && run.status === 'completed') {
         if (run.conclusion !== 'success') {
           alert(`分析未完成：${run.conclusion || 'unknown'}。請到 GitHub Actions 查看記錄。`);
-          btn.disabled = false; setLabel('🔄 更新資料 Refresh Data'); return;
+          btn.disabled = false; setLabel('更新 Refresh'); return;
         }
         completed = true;
         break;
@@ -770,7 +1009,7 @@ async function triggerAndRefresh() {
 
   if (!completed) {
     alert('等待超過 6 分鐘；分析可能仍在執行，請稍後按 ↻ 重新載入。');
-    btn.disabled = false; setLabel('🔄 更新資料 Refresh Data'); return;
+    btn.disabled = false; setLabel('更新 Refresh'); return;
   }
 
   // 3. Auto-refresh data
@@ -801,7 +1040,7 @@ async function triggerAndRefresh() {
 
   alert('最新資料已更新。');
   btn.disabled = false;
-  setLabel('🔄 更新資料 Refresh Data');
+  setLabel('更新 Refresh');
 }
 
 async function refreshData() {
@@ -821,6 +1060,7 @@ async function refreshData() {
 }
 
 // 啟動
+applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
 loadAll();
 </script>
 <script>
