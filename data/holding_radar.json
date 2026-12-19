@@ -1,91 +1,30 @@
 {
-  "generated": "2026/12/17 15:17",
-  "date": "20261217",
+  "generated": "2026/12/19 02:01",
+  "date": "20261218",
   "holdings": [
-    {
-      "code": "2330",
-      "name": "台積電",
-      "is_etf": false,
-      "date": "20261217",
-      "foreign_net": -838,
-      "total_net": 425,
-      "margin_balance": 28596,
-      "short_balance": 5,
-      "margin_shrink": true,
-      "conc_5d": -11.68,
-      "conc_20d": -13.75,
-      "streak": -2,
-      "signals": {
-        "foreign_flip": false,
-        "total_positive": true,
-        "conc5_rising": true,
-        "conc20_positive": false,
-        "margin_shrink": true,
-        "price_support": true
-      },
-      "exhaustion": 4,
-      "history_5d": [
-        {
-          "date": "20261210",
-          "foreign_net": -4967,
-          "total_net": -5113,
-          "margin_balance": 27669
-        },
-        {
-          "date": "20261211",
-          "foreign_net": -7112,
-          "total_net": -7292,
-          "margin_balance": 27298
-        },
-        {
-          "date": "20261214",
-          "foreign_net": 2186,
-          "total_net": 3287,
-          "margin_balance": 0
-        },
-        {
-          "date": "20261215",
-          "foreign_net": -9502,
-          "total_net": -8892,
-          "margin_balance": 27303
-        },
-        {
-          "date": "20261217",
-          "foreign_net": -838,
-          "total_net": 425,
-          "margin_balance": 28596
-        }
-      ]
-    },
     {
       "code": "006208",
       "name": "富邦台50",
       "is_etf": true,
-      "date": "20261217",
-      "foreign_net": 1286,
-      "total_net": 2479,
-      "margin_balance": 678,
+      "date": "20261218",
+      "foreign_net": 110,
+      "total_net": 2810,
+      "margin_balance": 694,
       "short_balance": 1,
-      "margin_shrink": true,
-      "conc_5d": -10.91,
-      "conc_20d": -21.37,
-      "streak": 2,
+      "margin_shrink": false,
+      "conc_5d": 6.44,
+      "conc_20d": -16.47,
+      "streak": 3,
       "signals": {
         "foreign_flip": true,
         "total_positive": true,
         "conc5_rising": true,
         "conc20_positive": false,
-        "margin_shrink": true,
+        "margin_shrink": false,
         "price_support": true
       },
-      "exhaustion": 5,
+      "exhaustion": 4,
       "history_5d": [
-        {
-          "date": "20261211",
-          "foreign_net": 511,
-          "total_net": -4000,
-          "margin_balance": 665
-        },
         {
           "date": "20261214",
           "foreign_net": 447,
@@ -109,6 +48,67 @@
           "foreign_net": 1286,
           "total_net": 2479,
           "margin_balance": 678
+        },
+        {
+          "date": "20261218",
+          "foreign_net": 110,
+          "total_net": 2810,
+          "margin_balance": 694
+        }
+      ]
+    },
+    {
+      "code": "2330",
+      "name": "台積電",
+      "is_etf": false,
+      "date": "20261218",
+      "foreign_net": 6480,
+      "total_net": 4572,
+      "margin_balance": 27964,
+      "short_balance": 18,
+      "margin_shrink": true,
+      "conc_5d": -4.5,
+      "conc_20d": -12.27,
+      "streak": 1,
+      "signals": {
+        "foreign_flip": true,
+        "total_positive": true,
+        "conc5_rising": true,
+        "conc20_positive": false,
+        "margin_shrink": true,
+        "price_support": true
+      },
+      "exhaustion": 5,
+      "history_5d": [
+        {
+          "date": "20261211",
+          "foreign_net": -7112,
+          "total_net": -7292,
+          "margin_balance": 27298
+        },
+        {
+          "date": "20261214",
+          "foreign_net": 2186,
+          "total_net": 3287,
+          "margin_balance": 0
+        },
+        {
+          "date": "20261215",
+          "foreign_net": -9502,
+          "total_net": -8892,
+          "margin_balance": 27303
+        },
+        {
+          "date": "20261217",
+          "foreign_net": -838,
+          "total_net": 425,
+          "margin_balance": 28596
+        },
+        {
+          "date": "20261218",
+          "foreign_net": 6480,
+          "total_net": 4572,
+          "margin_balance": 27964
         }
       ]
     },
@@ -116,31 +116,25 @@
       "code": "00878",
       "name": "國泰高股息",
       "is_etf": true,
-      "date": "20261217",
-      "foreign_net": 826,
-      "total_net": -10651,
-      "margin_balance": 12915,
-      "short_balance": 36,
-      "margin_shrink": false,
-      "conc_5d": -56.75,
-      "conc_20d": -44.79,
-      "streak": 1,
+      "date": "20261218",
+      "foreign_net": -3403,
+      "total_net": -13898,
+      "margin_balance": 12712,
+      "short_balance": 33,
+      "margin_shrink": true,
+      "conc_5d": -46.17,
+      "conc_20d": -45.03,
+      "streak": -1,
       "signals": {
-        "foreign_flip": true,
+        "foreign_flip": false,
         "total_positive": false,
         "conc5_rising": true,
         "conc20_positive": false,
-        "margin_shrink": false,
+        "margin_shrink": true,
         "price_support": true
       },
       "exhaustion": 3,
       "history_5d": [
-        {
-          "date": "20261211",
-          "foreign_net": -645,
-          "total_net": -92734,
-          "margin_balance": 12491
-        },
         {
           "date": "20261214",
           "foreign_net": -337,
@@ -164,61 +158,12 @@
           "foreign_net": 826,
           "total_net": -10651,
           "margin_balance": 12915
-        }
-      ]
-    },
-    {
-      "code": "00981A",
-      "name": "主動統一台股高增長",
-      "is_etf": true,
-      "date": "20261217",
-      "foreign_net": -28069,
-      "total_net": -22832,
-      "margin_balance": 278854,
-      "short_balance": 1048,
-      "margin_shrink": false,
-      "conc_5d": -9.44,
-      "conc_20d": -4.05,
-      "streak": -2,
-      "signals": {
-        "foreign_flip": false,
-        "total_positive": false,
-        "conc5_rising": true,
-        "conc20_positive": false,
-        "margin_shrink": false,
-        "price_support": true
-      },
-      "exhaustion": 2,
-      "history_5d": [
-        {
-          "date": "20261211",
-          "foreign_net": -107284,
-          "total_net": -94353,
-          "margin_balance": 224015
         },
         {
-          "date": "20261214",
-          "foreign_net": -8004,
-          "total_net": 19505,
-          "margin_balance": 0
-        },
-        {
-          "date": "20261215",
-          "foreign_net": 14634,
-          "total_net": 9643,
-          "margin_balance": 221660
-        },
-        {
-          "date": "20261216",
-          "foreign_net": -73666,
-          "total_net": -56487,
-          "margin_balance": 255966
-        },
-        {
-          "date": "20261217",
-          "foreign_net": -28069,
-          "total_net": -22832,
-          "margin_balance": 278854
+          "date": "20261218",
+          "foreign_net": -3403,
+          "total_net": -13898,
+          "margin_balance": 12712
         }
       ]
     }

@@ -325,19 +325,25 @@
       "margin_shrink": true,
       "volume": 31998,
       "date": "20261217"
+    },
+    {
+      "foreign_buy": 45334,
+      "foreign_sell": 38854,
+      "foreign_net": 6480,
+      "trust_buy": 310,
+      "trust_sell": 3098,
+      "trust_net": -2789,
+      "dealer_net": 881,
+      "total_net": 4572,
+      "margin_balance": 27964,
+      "margin_prev": 28596,
+      "short_balance": 18,
+      "margin_shrink": true,
+      "volume": 48984,
+      "date": "20261218"
     }
   ],
   "006208": [
-    {
-      "date": "20261106",
-      "foreign_net": -579,
-      "trust_net": 64,
-      "dealer_net": -8347,
-      "total_net": -8862,
-      "volume": 20923,
-      "margin_balance": 0,
-      "short_balance": 0
-    },
     {
       "date": "20261109",
       "foreign_net": -1274,
@@ -771,19 +777,25 @@
       "margin_shrink": true,
       "volume": 5813,
       "date": "20261217"
+    },
+    {
+      "foreign_buy": 1315,
+      "foreign_sell": 1204,
+      "foreign_net": 110,
+      "trust_buy": 0,
+      "trust_sell": 0,
+      "trust_net": 0,
+      "dealer_net": 2699,
+      "total_net": 2810,
+      "margin_balance": 694,
+      "margin_prev": 678,
+      "short_balance": 1,
+      "margin_shrink": false,
+      "volume": 7176,
+      "date": "20261218"
     }
   ],
   "00878": [
-    {
-      "date": "20261105",
-      "foreign_net": -5315,
-      "trust_net": 0,
-      "dealer_net": -79063,
-      "total_net": -84378,
-      "volume": 116710,
-      "margin_balance": 0,
-      "short_balance": 0
-    },
     {
       "date": "20261106",
       "foreign_net": -16412,
@@ -1171,6 +1183,22 @@
       "margin_shrink": false,
       "volume": 35162,
       "date": "20261217"
+    },
+    {
+      "foreign_buy": 4064,
+      "foreign_sell": 7466,
+      "foreign_net": -3403,
+      "trust_buy": 0,
+      "trust_sell": 0,
+      "trust_net": 0,
+      "dealer_net": -10496,
+      "total_net": -13898,
+      "margin_balance": 12712,
+      "margin_prev": 12915,
+      "short_balance": 33,
+      "margin_shrink": true,
+      "volume": 36472,
+      "date": "20261218"
     }
   ],
   "00981A": [
