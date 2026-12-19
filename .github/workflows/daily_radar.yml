@@ -77,12 +77,10 @@ jobs:
 
       - name: Run Wash Radar
         if: env.SKIP != 'true'
-        env:
         run: python wash_radar.py
 
       - name: Run Revenue Radar
         if: env.SKIP != 'true'
-        env:
         run: python radar.py
 
       - name: Move JSON to data folder
