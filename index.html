@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
@@ -294,8 +294,9 @@
     <div class="header-left">
       <div class="logo">DK <span>Stock Radar</span></div>
       <div class="header-meta">
-        <span id="data-date">資料日期 Data Date: —</span>
-        <span id="update-time">更新 Updated: 載入中...</span>
+        <span id="data-date">晨報 Morning Report: 載入中...</span>
+        <span id="update-time">盤後雷達 Daily Radar: 載入中...</span>
+        <span id="stale-warning" style="display:none;color:#f59e0b;font-weight:600;"></span>
       </div>
     </div>
     <div class="header-actions">
@@ -386,13 +387,29 @@ let revData     = null;
 let holdingData = null;
 let morningData = null;
 
+function githubHeaders(token, extra = {}) {
+  const headers = {
+    "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    ...extra
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  return headers;
+}
+
 async function fetchGitHub(path) {
+  const token = localStorage.getItem('gh_token');
   const res = await fetch(`${API}/${path}`, {
-    headers: { "Accept": "application/vnd.github.v3.raw" },
+    headers: githubHeaders(token),
     cache: "no-store"
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  const payload = await res.json();
+  if (payload && typeof payload.content === 'string' && payload.encoding === 'base64') {
+    const bytes = Uint8Array.from(atob(payload.content.replace(/\s+/g, '')), c => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  return payload;
 }
 
 function reportStamp(data) {
@@ -461,16 +478,80 @@ function toggleTheme() {
   applyTheme(cur === 'dark' ? 'light' : 'dark');
 }
 
+function formatYMD(val) {
+  if (!val || typeof val !== 'string') return '—';
+  const m = val.trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toISOString().slice(0, 10);
+}
+
+function getLastTaiwanTradingDay(now = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Taipei',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      hour12: false
+    }).formatToParts(now);
+    const get = t => Number(parts.find(p => p.type === t)?.value);
+    const d = new Date(Date.UTC(get('year'), get('month') - 1, get('day')));
+    const hour = get('hour');
+    if (hour < 15) d.setUTCDate(d.getUTCDate() - 1);
+    while (d.getUTCDay() === 0 || d.getUTCDay() === 6) {
+      d.setUTCDate(d.getUTCDate() - 1);
+    }
+    return d.toISOString().slice(0, 10);
+  } catch (_) {
+    return null;
+  }
+}
+
+function isRadarDataStale(radarDateStr, now = new Date()) {
+  const ymd = formatYMD(radarDateStr);
+  if (ymd === '—') return false;
+  const lastTradingDay = getLastTaiwanTradingDay(now);
+  if (lastTradingDay) {
+    return ymd < lastTradingDay;
+  }
+  const radarMs = Date.parse(`${ymd}T00:00:00Z`);
+  if (Number.isNaN(radarMs)) return false;
+  return (now.getTime() - radarMs) > 3 * 86400000;
+}
+
 function renderAll() {
   renderMorning();
   renderRevenue();
   renderManage();
   document.getElementById('tab-guide').innerHTML = renderGuide();
 
-  const dataDate = morningData?.market?.date || holdingData?.date || '—';
-  const t = morningData?.generated || holdingData?.generated || washData?.generated || revData?.generated || "尚未更新";
-  document.getElementById("data-date").textContent = `資料日期 Data Date: ${dataDate}`;
-  document.getElementById("update-time").textContent = `更新 Updated: ${t}`;
+  const morningDate = formatYMD(morningData?.market?.date);
+  const morningUpdated = morningData?.generated || '—';
+  document.getElementById("data-date").textContent =
+    `晨報 Morning Report: 資料日期 Data Date ${morningDate}, 更新 Updated ${morningUpdated}`;
+
+  const updateEl = document.getElementById("update-time");
+  const warnEl = document.getElementById("stale-warning");
+  if (!holdingData) {
+    updateEl.textContent = '盤後雷達 Daily Radar: 無法載入 unavailable';
+    if (warnEl) warnEl.style.display = 'none';
+  } else {
+    const radarDate = formatYMD(holdingData.date);
+    const radarGenerated = holdingData.generated || '—';
+    updateEl.textContent =
+      `盤後雷達 Daily Radar: 資料日期 Data Date ${radarDate}, 產生 Generated ${radarGenerated}`;
+    if (warnEl) {
+      if (isRadarDataStale(radarDate)) {
+        warnEl.textContent = `⚠ 盤後雷達資料過舊 Daily Radar data is stale (${radarDate})`;
+        warnEl.style.display = 'inline';
+      } else {
+        warnEl.style.display = 'none';
+      }
+    }
+  }
 }
 
 function renderMorning() {
@@ -930,13 +1011,33 @@ function switchTab(id, el) {
   document.getElementById("tab-" + id).classList.add("active");
 }
 
+async function readGitHubErrorMessage(res) {
+  try {
+    const text = await res.text();
+    if (!text) return '';
+    try {
+      const data = JSON.parse(text);
+      return typeof data?.message === 'string' ? data.message : '';
+    } catch (_) {
+      return text.slice(0, 200);
+    }
+  } catch (_) {
+    return '';
+  }
+}
+
 async function triggerAndRefresh() {
   let token = localStorage.getItem('gh_token');
   if (!token) {
-    token = prompt('請輸入 GitHub Personal Access Token（需要 workflow 權限）\n只存在本機 localStorage，不會上傳');
+    token = prompt(
+      '請輸入 GitHub Personal Access Token（僅存於本機 localStorage，不會上傳）：\n' +
+      '• Fine-grained PAT：需選擇此 repository，並授予 Actions: Read and write（Contents: Read 選填）\n' +
+      '• Classic PAT：需勾選 repo 權限'
+    );
     if (!token) return;
-    localStorage.setItem('gh_token', token.trim());
     token = token.trim();
+    if (!token) return;
+    localStorage.setItem('gh_token', token);
   }
 
   const btn = document.getElementById('btn-update');
@@ -950,23 +1051,38 @@ async function triggerAndRefresh() {
   try {
     const res = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/daily_radar.yml/dispatches`, {
       method: 'POST',
-      headers: {
-        'Authorization': `token ${token}`,
-        'Accept': 'application/vnd.github.v3+json',
-        'Content-Type': 'application/json',
-      },
+      headers: githubHeaders(token, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ ref: 'main' }),
     });
     if (res.status === 401) {
+      const errMsg = await readGitHubErrorMessage(res);
       localStorage.removeItem('gh_token');
-      alert('Token 無效，請重新輸入');
+      alert(`Token 無效或已過期（HTTP 401${errMsg ? `：${errMsg}` : ''}），已清除本機 Token，請重新輸入。`);
       btn.disabled = false; setLabel('更新 Refresh'); return;
     }
-    if (res.status !== 204) {
-      alert(`觸發失敗：HTTP ${res.status}`);
+    if (res.status === 403) {
+      const errMsg = await readGitHubErrorMessage(res);
+      const shouldReset = confirm(
+        `觸發失敗：HTTP 403${errMsg ? ` — ${errMsg}` : ''}\n\n` +
+        '請檢查：\n' +
+        '1. Token 是否具備 Actions: Read and write 權限（Classic PAT 需 repo scope）\n' +
+        '2. Fine-grained PAT 是否已選取此 repository\n' +
+        '3. Token 擁有者是否對此 repository 具備寫入權限\n' +
+        '4. 組織（Organization）核准或 SSO 授權狀態\n' +
+        '5. 是否超過 GitHub API 速率限制（Rate limit）\n\n' +
+        '是否要立即清除本機儲存的 Token？'
+      );
+      if (shouldReset) {
+        localStorage.removeItem('gh_token');
+      }
       btn.disabled = false; setLabel('更新 Refresh'); return;
     }
-  } catch(e) {
+    if (res.status !== 200 && res.status !== 204) {
+      const errMsg = await readGitHubErrorMessage(res);
+      alert(`觸發失敗：HTTP ${res.status}${errMsg ? ` — ${errMsg}` : ''}`);
+      btn.disabled = false; setLabel('更新 Refresh'); return;
+    }
+  } catch (e) {
     alert(`觸發失敗：${e.message}`);
     btn.disabled = false; setLabel('更新 Refresh'); return;
   }
@@ -982,8 +1098,14 @@ async function triggerAndRefresh() {
     setLabel(`⏳ ${elapsed}s...`);
     try {
       const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/daily_radar.yml/runs?event=workflow_dispatch&per_page=10`, {
-        headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
+        headers: githubHeaders(token)
       });
+      if (r.status === 401 || r.status === 403) {
+        const errMsg = await readGitHubErrorMessage(r);
+        if (r.status === 401) localStorage.removeItem('gh_token');
+        alert(`輪詢執行狀態失敗（HTTP ${r.status}${errMsg ? `：${errMsg}` : ''}），請檢查 Token 權限。`);
+        btn.disabled = false; setLabel('更新 Refresh'); return;
+      }
       const data = await r.json();
       const run = (data.workflow_runs || []).find(item => new Date(item.created_at) >= dispatchTime);
       if (run && run.status === 'completed') {
@@ -994,7 +1116,7 @@ async function triggerAndRefresh() {
         completed = true;
         break;
       }
-    } catch(_) {}
+    } catch (_) {}
 
     // The cleanup workflow may delete this run before the next poll.  A changed
     // published report is equally conclusive and lets the app reload normally.
@@ -1004,7 +1126,7 @@ async function triggerAndRefresh() {
         completed = true;
         break;
       }
-    } catch(_) {}
+    } catch (_) {}
   }
 
   if (!completed) {
@@ -1018,27 +1140,40 @@ async function triggerAndRefresh() {
 
   // 4. Cleanup: keep only latest 3 runs per workflow across all workflows
   setLabel('⏳ 清理舊記錄...');
+  let cleanupWarning = '';
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/actions/runs?per_page=100`, {
-      headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
+      headers: githubHeaders(token)
     });
-    const data = await r.json();
-    // Sort all runs newest first, keep only latest 3 total
-    const allRuns = (data.workflow_runs || [])
-      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-    const toDelete = allRuns.slice(3);
-    if (toDelete.length) {
-      console.log(`Deleting ${toDelete.length} old run(s) across all workflows...`);
-      await Promise.all(toDelete.map(run =>
-        fetch(`https://api.github.com/repos/${REPO}/actions/runs/${run.id}`, {
-          method: 'DELETE',
-          headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
-        })
-      ));
+    if (r.status === 401 || r.status === 403) {
+      const errMsg = await readGitHubErrorMessage(r);
+      if (r.status === 401) localStorage.removeItem('gh_token');
+      cleanupWarning = `清理舊記錄時發生權限錯誤（HTTP ${r.status}${errMsg ? `：${errMsg}` : ''}），請檢查 Token 權限。`;
+    } else {
+      const data = await r.json();
+      // Sort all runs newest first, keep only latest 3 total
+      const allRuns = (data.workflow_runs || [])
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      const toDelete = allRuns.slice(3);
+      if (toDelete.length) {
+        console.log(`Deleting ${toDelete.length} old run(s) across all workflows...`);
+        const delResults = await Promise.all(toDelete.map(run =>
+          fetch(`https://api.github.com/repos/${REPO}/actions/runs/${run.id}`, {
+            method: 'DELETE',
+            headers: githubHeaders(token)
+          })
+        ));
+        const authErr = delResults.find(res => res.status === 401 || res.status === 403);
+        if (authErr) {
+          const errMsg = await readGitHubErrorMessage(authErr);
+          if (authErr.status === 401) localStorage.removeItem('gh_token');
+          cleanupWarning = `刪除舊記錄時發生權限錯誤（HTTP ${authErr.status}${errMsg ? `：${errMsg}` : ''}），請檢查 Token 權限。`;
+        }
+      }
     }
-  } catch(_) {}
+  } catch (_) {}
 
-  alert('最新資料已更新。');
+  alert(cleanupWarning ? `最新資料已更新。\n\n⚠️ ${cleanupWarning}` : '最新資料已更新。');
   btn.disabled = false;
   setLabel('更新 Refresh');
 }
