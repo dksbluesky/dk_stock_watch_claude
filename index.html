@@ -482,6 +482,8 @@ function formatYMD(val) {
   if (!val || typeof val !== 'string') return '—';
   const m = val.trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
   if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  const c = val.trim().match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (c) return `${c[1]}-${c[2]}-${c[3]}`;
   const d = new Date(val);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toISOString().slice(0, 10);
