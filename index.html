@@ -675,14 +675,39 @@ function renderSignalDetail(s, h, wash) {
     ['⑥ 守支撐 (Support Held)', wash ? (wash.score >= 1 ? '✅' : '—') : '—', signal.price_support],
   ];
   const details = rows.map(([label, val, ok]) => `<div class="stock-row"><span class="stock-name">${label}</span><span>${val} ${ok === undefined ? '' : ok === null ? '—' : ok ? '✅' : '❌'}</span></div>`).join('');
-  const trend = h?.history_5d?.length >= 2 ? h.history_5d.map(d => d.missing ? '缺漏' : v(d.total_net ?? d.foreign_net)).join(' → ') : '—';
+  const formatTrendRow = d => {
+    if (d.missing) return '缺漏';
+    if (d.calendar_unverified) return `${v(d.total_net)} (日曆未驗證)`;
+    if (d.total_net == null) return '未知 (缺三法人)';
+    return d.margin_balance == null ? `${v(d.total_net)}* (缺融資)` : v(d.total_net);
+  };
+  const trend = h?.history_5d?.length >= 2 ? h.history_5d.map(formatTrendRow).join(' → ') : (h?.history_5d?.length === 1 && h.history_5d[0].calendar_unverified ? formatTrendRow(h.history_5d[0]) : '—');
   const missing5 = h?.missing_dates_5d || [];
   const missing20 = h?.missing_dates_20d || [];
-  const incompleteNote = (h && (h.data_status === 'incomplete' || missing5.length || missing20.length))
-    ? `<div class="status-row" style="color:#d97706">⚠ 歷史資料不完整 Data incomplete${missing5.length ? `（5日缺漏: ${missing5.join(', ')}）` : missing20.length ? `（20日缺漏 ${missing20.length} 日）` : ''}</div>`
-    : '';
   const avail = h?.signals_available ?? 6;
-  return `<div class="card"><div class="card-header"><div class="card-title">${s.code} ${s.name}</div><span class="score-badge score-hot">${h ? `🔥 ${h.exhaustion ?? 0}/${avail} 強烈訊號 Strong Signal` : '—'}</span></div><div class="card-body">${details}${incompleteNote}<div class="status-row">近期三法人 Recent Institutional Trend：${trend}</div></div></div>`;
+  const exh = h?.exhaustion ?? 0;
+  const isComplete = !!h && h.data_status !== 'incomplete' && avail === 6 && h.calendar_verified !== false;
+  const incompleteNote = (h && !isComplete)
+    ? `<div class="status-row" style="color:#d97706">⚠ 歷史資料不完整 Data incomplete${h.calendar_verified === false ? '（交易日曆未驗證）' : missing5.length ? `（5日缺漏: ${missing5.join(', ')}）` : missing20.length ? `（20日缺漏 ${missing20.length} 日）` : ''}</div>`
+    : '';
+  let badgeClass = 'score-none';
+  let badgeText = '—';
+  if (h) {
+    if (!isComplete) {
+      badgeClass = 'score-watch';
+      badgeText = `⚠ ${exh}/6 已確認（${avail}/6 可用）· 資料不完整 Incomplete`;
+    } else if (exh >= 5) {
+      badgeClass = 'score-hot';
+      badgeText = `🔥 ${exh}/6 強烈訊號 Strong Signal`;
+    } else if (exh >= 3) {
+      badgeClass = 'score-signal';
+      badgeText = `⚡ ${exh}/6 觀察中 Watch`;
+    } else {
+      badgeClass = 'score-none';
+      badgeText = `❌ ${exh}/6 未確認 Unconfirmed`;
+    }
+  }
+  return `<div class="card"><div class="card-header"><div class="card-title">${s.code} ${s.name}</div><span class="score-badge ${badgeClass}">${badgeText}</span></div><div class="card-body">${details}${incompleteNote}<div class="status-row">近期三法人 Recent Institutional Trend：${trend}</div></div></div>`;
 }
 
 function renderGuide() {
@@ -755,29 +780,34 @@ function holdingCard(h) {
   const wclose = wash.close ? wash.close.toFixed(1) : "—";
 
   // 耗盡badge
+  const isComplete = h.data_status !== "incomplete" && avail === 6 && h.calendar_verified !== false;
   let exhBadge = "";
-  if (fn != null) {
-    if (exh >= 5) exhBadge = `<span style="color:#dc2626;font-size:11px">🔥 ${exh}/${avail} 強烈訊號</span>`;
-    else if (exh >= 3) exhBadge = `<span style="color:#d97706;font-size:11px">⚡ ${exh}/${avail} 觀察中</span>`;
-    else exhBadge = `<span style="color:#64748b;font-size:11px">❌ ${exh}/${avail} 未確認</span>`;
+  if (fn != null || tn != null) {
+    if (!isComplete) exhBadge = `<span style="color:#d97706;font-size:11px">⚠ ${exh}/6 已確認（${avail}/6 可用）· 資料不完整</span>`;
+    else if (exh >= 5) exhBadge = `<span style="color:#dc2626;font-size:11px">🔥 ${exh}/6 強烈訊號</span>`;
+    else if (exh >= 3) exhBadge = `<span style="color:#d97706;font-size:11px">⚡ ${exh}/6 觀察中</span>`;
+    else exhBadge = `<span style="color:#64748b;font-size:11px">❌ ${exh}/6 未確認</span>`;
   }
 
-  // 近5日外資趨勢
+  // 近5日三大法人趨勢（不以 foreign_net 冒充 total_net，並明確標示缺漏/部分資料）
   let trendHtml = "";
-  if (hist5.length >= 2) {
+  if (hist5.length >= 2 || (hist5.length === 1 && hist5[0].calendar_unverified)) {
     const trend = hist5.map(d => {
       if (d.missing) return `<span style="color:#d97706">缺漏</span>`;
-      const v = d.total_net !== undefined ? d.total_net : d.foreign_net;
+      if (d.calendar_unverified) return `<span style="color:#d97706">${fmt(d.total_net)} (日曆未驗證)</span>`;
+      if (d.total_net == null) return `<span style="color:#d97706">未知 (缺三法人)</span>`;
+      const v = d.total_net;
       const col = v > 0 ? "#10b981" : v < 0 ? "#ef4444" : "#64748b";
-      return `<span style="color:${col}">${fmt(v)}</span>`;
+      const partialMark = d.margin_balance == null ? `<span style="color:#d97706">* (缺融資)</span>` : "";
+      return `<span style="color:${col}">${fmt(v)}${partialMark}</span>`;
     }).join(" → ");
     trendHtml = `<div style="font-size:11px;color:#64748b;padding:4px 0">近期三法人：${trend}</div>`;
   }
 
   const missing5 = h.missing_dates_5d || [];
   const missing20 = h.missing_dates_20d || [];
-  const incompleteHtml = (h.data_status === "incomplete" || missing5.length || missing20.length)
-    ? `<div style="font-size:11px;color:#d97706;padding:4px 0">⚠ 歷史資料不完整${missing5.length ? `（5日缺漏: ${missing5.join(", ")}）` : missing20.length ? `（20日缺漏 ${missing20.length} 日）` : ""}</div>`
+  const incompleteHtml = !isComplete
+    ? `<div style="font-size:11px;color:#d97706;padding:4px 0">⚠ 歷史資料不完整${h.calendar_verified === false ? "（交易日曆未驗證）" : missing5.length ? `（5日缺漏: ${missing5.join(", ")}）` : missing20.length ? `（20日缺漏 ${missing20.length} 日）` : ""}</div>`
     : "";
 
   // 完整六訊號（個股與 ETF 共用）

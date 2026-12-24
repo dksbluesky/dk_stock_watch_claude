@@ -211,7 +211,7 @@ class HoldingRadarDataIntegrityTests(unittest.TestCase):
 
         # Verified margin_balance=0 is preserved (not treated as missing/legacy) and shrink from 100 -> 0 is True
         history = {"TEST": rows}
-        with patch.object(hr, "fetch_institutional", return_value={"foreign_net": 0, "total_net": 0, "inst_source": "twse_t86"}), \
+        with patch.object(hr, "fetch_institutional", return_value={"foreign_net": 0, "total_net": 0, "inst_source": "twse_t86", "inst_complete": True}), \
              patch.object(hr, "fetch_margin", return_value={"margin_balance": 0, "margin_prev": 100, "short_balance": 0, "margin_shrink": True, "margin_date": dates[-1], "margin_source": "twse_mi_margn"}), \
              patch.object(hr, "fetch_volume_history", return_value={dates[-1]: 1000}), \
              patch.object(hr, "fetch_finmind_history", return_value=[]), \
@@ -238,21 +238,173 @@ class HoldingRadarDataIntegrityTests(unittest.TestCase):
                 {"date": dates[4], "foreign_net": 50, "total_net": 60, "volume": 1000, "inst_source": "twse_t86"},  # missing today margin
             ]
         }
-        with patch.object(hr, "fetch_institutional", return_value={"foreign_net": 50, "total_net": 60, "inst_source": "twse_t86"}), \
+        with patch.object(hr, "fetch_institutional", return_value={"foreign_net": 50, "total_net": 60, "inst_source": "twse_t86", "inst_complete": True}), \
              patch.object(hr, "fetch_margin", return_value={"margin_balance": 27988, "margin_prev": 27968, "short_balance": 16, "margin_shrink": False, "margin_date": dates[4], "margin_source": "twse_mi_margn"}), \
              patch.object(hr, "fetch_volume_history", return_value={dates[4]: 1000}), \
              patch.object(hr, "fetch_finmind_history", return_value=[]), \
              patch.object(hr, "fetch_margin_history_finmind", return_value={
-                 dates[0]: {"margin_balance": 27413, "short_balance": 26, "margin_date": dates[0], "margin_source": "finmind"},
+                 dates[0]: {"margin_balance": 27413, "margin_prev": 27964, "short_balance": 26, "margin_date": dates[0], "margin_source": "finmind"},
                  dates[1]: {"margin_balance": 99999, "short_balance": 99, "margin_date": dates[1], "margin_source": "finmind"},
              }):
             out = hr.analyze_holding("2330", "台積電", False, history, date=dates[4], trading_dates=TRADING_DATES_DEC_2026)
 
         by_date = {r["date"]: r for r in history["2330"]}
         self.assertEqual(by_date[dates[0]]["margin_balance"], 27413)  # legacy bogus 0 refreshed
+        self.assertEqual(by_date[dates[0]]["margin_prev"], 27964)
+        self.assertEqual(by_date[dates[0]]["margin_source"], "finmind")
         self.assertEqual(by_date[dates[1]]["margin_balance"], 0)      # verified genuine 0 NOT overwritten
         self.assertEqual(out["margin_balance"], 27988)                # delayed today margin merged
         self.assertFalse(out["margin_shrink"])
+
+    def test_stale_nonzero_margin_never_relabeled_and_replaced_atomically(self):
+        # Exact M repro: old 006208 20261221 has stale nonzero 694 (no margin_date/margin_source); actual is 700.
+        stale_entry = {
+            "date": "20261221",
+            "foreign_buy": 223, "foreign_sell": 1291, "foreign_net": -1069,
+            "trust_net": 0, "dealer_net": 1151, "total_net": 83,
+            "margin_balance": 694, "margin_prev": 678, "short_balance": 1, "margin_shrink": False,
+            "volume": 4463,
+        }
+        # _merge_entry MUST NEVER certify stale 694 with incoming margin_date/margin_source
+        merged = copy.deepcopy(stale_entry)
+        hr._merge_entry(merged, {
+            "margin_balance": 700, "margin_prev": 694, "short_balance": 1,
+            "margin_shrink": False, "margin_date": "20261221", "margin_source": "finmind",
+        })
+        self.assertEqual(merged["margin_balance"], 694)
+        self.assertIsNone(merged.get("margin_date"))
+        self.assertIsNone(merged.get("margin_source"))
+        self.assertIsNone(hr.normalized_margin_balance(merged))
+        self.assertTrue(hr.needs_margin_refresh(merged))
+
+        # analyze_holding refreshes unverified nonzero legacy margin atomically from official source
+        history = {"006208": [copy.deepcopy(stale_entry)]}
+        with patch.object(hr, "fetch_institutional", return_value={"foreign_net": -770, "total_net": -2859, "inst_source": "twse_t86", "inst_complete": True}), \
+             patch.object(hr, "fetch_margin", return_value={"margin_balance": 663, "margin_prev": 706, "short_balance": 1, "margin_shrink": True, "margin_date": "20261223", "margin_source": "twse_mi_margn"}), \
+             patch.object(hr, "fetch_volume_history", return_value={"20261223": 5528}), \
+             patch.object(hr, "fetch_finmind_history", return_value=[]), \
+             patch.object(hr, "fetch_margin_history_finmind", return_value={
+                 "20261221": {"margin_balance": 700, "margin_prev": 694, "short_balance": 1, "margin_date": "20261221", "margin_source": "finmind"},
+             }):
+            out = hr.analyze_holding("006208", "富邦台50", True, history, date="20261223", trading_dates=TRADING_DATES_DEC_2026)
+
+        rec_21 = next(r for r in history["006208"] if r["date"] == "20261221")
+        self.assertEqual(rec_21["margin_balance"], 700)
+        self.assertEqual(rec_21["margin_prev"], 694)
+        self.assertEqual(rec_21["short_balance"], 1)
+        self.assertFalse(rec_21["margin_shrink"])
+        self.assertEqual(rec_21["margin_date"], "20261221")
+        self.assertEqual(rec_21["margin_source"], "finmind")
+        self.assertEqual(next(d for d in out["history_5d"] if d["date"] == "20261221")["margin_balance"], 700)
+
+        # Same-day verified revision replaces earlier verified same-day value atomically (clearing stale margin_prev)
+        verified_today = {
+            "date": "20261223", "foreign_net": -770, "total_net": -2859, "volume": 5528,
+            "margin_balance": 660, "margin_prev": 700, "short_balance": 2, "margin_shrink": True,
+            "margin_date": "20261223", "margin_source": "twse_mi_margn", "inst_complete": True,
+        }
+        history_rev = {"006208": [verified_today]}
+        with patch.object(hr, "fetch_institutional", return_value={"foreign_net": -770, "total_net": -2859, "inst_source": "twse_t86", "inst_complete": True}), \
+             patch.object(hr, "fetch_margin", return_value={"margin_balance": 663, "margin_prev": None, "short_balance": 1, "margin_shrink": None, "margin_date": "20261223", "margin_source": "twse_mi_margn"}), \
+             patch.object(hr, "fetch_volume_history", return_value={"20261223": 5528}), \
+             patch.object(hr, "fetch_finmind_history", return_value=[]), \
+             patch.object(hr, "fetch_margin_history_finmind", return_value={}):
+            rev_out = hr.analyze_holding("006208", "富邦台50", True, history_rev, date="20261223", trading_dates=TRADING_DATES_DEC_2026)
+
+        self.assertEqual(rev_out["margin_balance"], 663)
+        self.assertEqual(rev_out["short_balance"], 1)
+        self.assertIsNone(history_rev["006208"][0]["margin_prev"])
+        self.assertIsNone(rev_out["margin_shrink"])
+
+    def test_partial_finmind_institutional_response_never_sums_total(self):
+        # Exact M repro: Foreign_Investor valid (buy=5000, sell=0), Investment_Trust missing buy
+        partial = hr._aggregate_finmind_inst_records([
+            {"name": "Foreign_Investor", "buy": 5000, "sell": 0},
+            {"name": "Investment_Trust", "sell": 0},
+        ])
+        self.assertEqual(partial["foreign_net"], 5)
+        self.assertIsNone(partial["trust_net"])
+        self.assertIsNone(partial["dealer_net"])
+        self.assertIsNone(partial["total_net"])
+        self.assertFalse(partial["inst_complete"])
+
+        # Bad Foreign_Dealer_Self invalidates foreign_net and total_net
+        bad_foreign = hr._aggregate_finmind_inst_records([
+            {"name": "Foreign_Investor", "buy": 5000, "sell": 0},
+            {"name": "Foreign_Dealer_Self", "buy": None, "sell": 0},
+            {"name": "Investment_Trust", "buy": 0, "sell": 0},
+            {"name": "Dealer_self", "buy": 0, "sell": 0},
+            {"name": "Dealer_Hedging", "buy": 0, "sell": 0},
+        ])
+        self.assertIsNone(bad_foreign["foreign_net"])
+        self.assertEqual(bad_foreign["trust_net"], 0)
+        self.assertEqual(bad_foreign["dealer_net"], 0)
+        self.assertIsNone(bad_foreign["total_net"])
+        self.assertFalse(bad_foreign["inst_complete"])
+
+        # Complete coverage with explicit zeros succeeds
+        complete = hr._aggregate_finmind_inst_records([
+            {"name": "Foreign_Investor", "buy": 5000, "sell": 0},
+            {"name": "Investment_Trust", "buy": 0, "sell": 0},
+            {"name": "Dealer_self", "buy": 0, "sell": 0},
+            {"name": "Dealer_Hedging", "buy": 0, "sell": 0},
+        ])
+        self.assertEqual(complete["foreign_net"], 5)
+        self.assertEqual(complete["trust_net"], 0)
+        self.assertEqual(complete["dealer_net"], 0)
+        self.assertEqual(complete["total_net"], 5)
+        self.assertTrue(complete["inst_complete"])
+
+        # Telegram formatter must NOT turn missing total_net into foreign_net
+        msg = hr.format_telegram([{
+            "code": "2330", "name": "台積電", "is_etf": False,
+            "foreign_net": 5, "total_net": None, "margin_balance": None, "short_balance": None,
+            "conc_5d": None, "conc_20d": None, "streak": None, "streak_complete": False,
+            "exhaustion": 1, "signals_available": 1, "data_status": "incomplete", "calendar_verified": False,
+            "signals": {"foreign_flip": True, "total_positive": None, "conc5_rising": None, "conc20_positive": None, "margin_shrink": None, "price_support": None},
+            "history_5d": [
+                {"date": "20261222", "foreign_net": 100, "total_net": None, "missing": False},
+                {"date": "20261223", "foreign_net": 5, "total_net": None, "missing": False},
+            ],
+        }], "20261223")
+        self.assertIn("1/6 已確認（1/6 可用", msg)
+        self.assertIn("近期三法人：-- → --", msg)
+        self.assertNotIn("強烈確認", msg)
+
+    def test_stale_or_missing_calendar_suppresses_signals_and_never_uses_weekday_fallback(self):
+        # Exact M repro 1: calendar ending 12/23 for analysis on 12/24 is stale (NOT official)
+        dates, src = hr.get_expected_trading_dates("20261224", 21, TRADING_DATES_DEC_2026)
+        self.assertEqual(dates, [])
+        self.assertEqual(src, "unverified_stale")
+
+        # Exact M repro 2: missing calendar on 12/28 must NOT fall back to weekdays including 12/25 holiday
+        dates_no_cal, src_no_cal = hr.get_expected_trading_dates("20261228", 5, None)
+        self.assertEqual(dates_no_cal, [])
+        self.assertEqual(src_no_cal, "unverified")
+
+        # analyze_holding with stale calendar suppresses conc/streak and does not substitute older days
+        rows = [_make_session(d) for d in TRADING_DATES_DEC_2026]
+        history = {"2330": rows}
+        with patch.object(hr, "fetch_institutional", return_value={"foreign_net": 100, "total_net": 100, "inst_source": "twse_t86", "inst_complete": True}), \
+             patch.object(hr, "fetch_margin", return_value={"margin_balance": 28000, "margin_prev": 27988, "short_balance": 16, "margin_shrink": False, "margin_date": "20261224", "margin_source": "twse_mi_margn"}), \
+             patch.object(hr, "fetch_volume_history", return_value={"20261224": 1000}), \
+             patch.object(hr, "fetch_finmind_history", return_value=[]), \
+             patch.object(hr, "fetch_margin_history_finmind", return_value={}):
+            out = hr.analyze_holding("2330", "台積電", False, history, date="20261224", trading_dates=TRADING_DATES_DEC_2026)
+
+        self.assertFalse(out["calendar_verified"])
+        self.assertEqual(out["calendar_source"], "unverified_stale")
+        self.assertIsNone(out["conc_5d"])
+        self.assertIsNone(out["conc_20d"])
+        self.assertIsNone(out["signals"]["conc5_rising"])
+        self.assertIsNone(out["signals"]["conc20_positive"])
+        self.assertIsNone(out["streak"])
+        self.assertFalse(out["streak_complete"])
+        self.assertFalse(out["history_complete_5d"])
+        self.assertFalse(out["history_complete_20d"])
+        self.assertEqual(out["data_status"], "incomplete")
+        self.assertEqual([d["date"] for d in out["history_5d"]], ["20261224"])
+        self.assertTrue(out["history_5d"][0]["calendar_unverified"])
 
 
 if __name__ == "__main__":
