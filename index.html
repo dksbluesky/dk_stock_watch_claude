@@ -665,17 +665,24 @@ function renderStockPage(s, h, wash) {
 function renderSignalDetail(s, h, wash) {
   const signal = h?.signals || {};
   const v = n => n == null ? '—' : fmt(n);
+  const pct = n => n == null ? '—' : `${v(n)}%`;
   const rows = [
-    ['① 外資買賣超 (Foreign Net)', h ? `${arrow(h.foreign_net)} ${v(h.foreign_net)}張` : '—', signal.foreign_flip],
-    ['② 三大法人 (Institutional Net)', h ? `${arrow(h.total_net)} ${v(h.total_net)}張` : '—', signal.total_positive],
-    ['③ 三大法人5日集中度 (5D Institutional Concentration)', h ? `${v(h.conc_5d)}%` : '—', signal.conc5_rising],
-    ['④ 三大法人20日集中度 (20D Institutional Concentration)', h ? `${v(h.conc_20d)}%` : '—', signal.conc20_positive],
+    ['① 外資買賣超 (Foreign Net)', h?.foreign_net != null ? `${arrow(h.foreign_net)} ${v(h.foreign_net)}張` : '—', signal.foreign_flip],
+    ['② 三大法人 (Institutional Net)', h?.total_net != null ? `${arrow(h.total_net)} ${v(h.total_net)}張` : '—', signal.total_positive],
+    ['③ 三大法人5日集中度 (5D Institutional Concentration)', h ? pct(h.conc_5d) : '—', signal.conc5_rising],
+    ['④ 三大法人20日集中度 (20D Institutional Concentration)', h ? pct(h.conc_20d) : '—', signal.conc20_positive],
     ['⑤ 融資餘額 (Margin Balance)', h?.margin_balance != null ? `${h.margin_balance.toLocaleString()}張${h.short_balance != null ? ` (融券 Short ${h.short_balance.toLocaleString()})` : ''}` : '—', signal.margin_shrink],
     ['⑥ 守支撐 (Support Held)', wash ? (wash.score >= 1 ? '✅' : '—') : '—', signal.price_support],
   ];
-  const details = rows.map(([label, val, ok]) => `<div class="stock-row"><span class="stock-name">${label}</span><span>${val} ${ok === undefined ? '' : ok ? '✅' : '❌'}</span></div>`).join('');
-  const trend = h?.history_5d?.length >= 2 ? h.history_5d.map(d => v(d.total_net ?? d.foreign_net)).join(' → ') : '—';
-  return `<div class="card"><div class="card-header"><div class="card-title">${s.code} ${s.name}</div><span class="score-badge score-hot">${h ? `🔥 ${h.exhaustion ?? 0} 強烈訊號 Strong Signal` : '—'}</span></div><div class="card-body">${details}<div class="status-row">近期三法人 Recent Institutional Trend：${trend}</div></div></div>`;
+  const details = rows.map(([label, val, ok]) => `<div class="stock-row"><span class="stock-name">${label}</span><span>${val} ${ok === undefined ? '' : ok === null ? '—' : ok ? '✅' : '❌'}</span></div>`).join('');
+  const trend = h?.history_5d?.length >= 2 ? h.history_5d.map(d => d.missing ? '缺漏' : v(d.total_net ?? d.foreign_net)).join(' → ') : '—';
+  const missing5 = h?.missing_dates_5d || [];
+  const missing20 = h?.missing_dates_20d || [];
+  const incompleteNote = (h && (h.data_status === 'incomplete' || missing5.length || missing20.length))
+    ? `<div class="status-row" style="color:#d97706">⚠ 歷史資料不完整 Data incomplete${missing5.length ? `（5日缺漏: ${missing5.join(', ')}）` : missing20.length ? `（20日缺漏 ${missing20.length} 日）` : ''}</div>`
+    : '';
+  const avail = h?.signals_available ?? 6;
+  return `<div class="card"><div class="card-header"><div class="card-title">${s.code} ${s.name}</div><span class="score-badge score-hot">${h ? `🔥 ${h.exhaustion ?? 0}/${avail} 強烈訊號 Strong Signal` : '—'}</span></div><div class="card-body">${details}${incompleteNote}<div class="status-row">近期三法人 Recent Institutional Trend：${trend}</div></div></div>`;
 }
 
 function renderGuide() {
@@ -737,8 +744,9 @@ function holdingCard(h) {
   const sb    = h.short_balance;
   const ms    = h.margin_shrink;
   const exh   = h.exhaustion || 0;
+  const avail = h.signals_available ?? 6;
   const sigs  = h.signals || {};
-  const streak= h.streak || 0;
+  const streak= h.streak;
   const hist5 = h.history_5d || [];
   const wash  = h.wash || {};
 
@@ -748,40 +756,49 @@ function holdingCard(h) {
 
   // 耗盡badge
   let exhBadge = "";
-  if (fn !== undefined) {
-    if (exh >= 5) exhBadge = `<span style="color:#dc2626;font-size:11px">🔥 ${exh}/6 強烈訊號</span>`;
-    else if (exh >= 3) exhBadge = `<span style="color:#d97706;font-size:11px">⚡ ${exh}/6 觀察中</span>`;
-    else exhBadge = `<span style="color:#64748b;font-size:11px">❌ ${exh}/6 未確認</span>`;
+  if (fn != null) {
+    if (exh >= 5) exhBadge = `<span style="color:#dc2626;font-size:11px">🔥 ${exh}/${avail} 強烈訊號</span>`;
+    else if (exh >= 3) exhBadge = `<span style="color:#d97706;font-size:11px">⚡ ${exh}/${avail} 觀察中</span>`;
+    else exhBadge = `<span style="color:#64748b;font-size:11px">❌ ${exh}/${avail} 未確認</span>`;
   }
 
   // 近5日外資趨勢
   let trendHtml = "";
   if (hist5.length >= 2) {
     const trend = hist5.map(d => {
-      const v = d.total_net !== undefined ? d.total_net : (d.foreign_net || 0);
+      if (d.missing) return `<span style="color:#d97706">缺漏</span>`;
+      const v = d.total_net !== undefined ? d.total_net : d.foreign_net;
       const col = v > 0 ? "#10b981" : v < 0 ? "#ef4444" : "#64748b";
       return `<span style="color:${col}">${fmt(v)}</span>`;
     }).join(" → ");
     trendHtml = `<div style="font-size:11px;color:#64748b;padding:4px 0">近期三法人：${trend}</div>`;
   }
 
+  const missing5 = h.missing_dates_5d || [];
+  const missing20 = h.missing_dates_20d || [];
+  const incompleteHtml = (h.data_status === "incomplete" || missing5.length || missing20.length)
+    ? `<div style="font-size:11px;color:#d97706;padding:4px 0">⚠ 歷史資料不完整${missing5.length ? `（5日缺漏: ${missing5.join(", ")}）` : missing20.length ? `（20日缺漏 ${missing20.length} 日）` : ""}</div>`
+    : "";
+
   // 完整六訊號（個股與 ETF 共用）
   const sigItems = [
-    { label:"① 外資買賣超", val: fn !== undefined ? `${arrow(fn)} ${fmt(fn)}張` : "—", ok: sigs.foreign_flip },
-    { label:"② 三大法人",   val: tn !== undefined ? `${arrow(tn)} ${fmt(tn)}張` : "—", ok: sigs.total_positive },
-    { label:"③ 三大法人5日集中度",  val: c5 !== undefined ? (c5>0?"+":"")+c5+"%" : "—",       ok: sigs.conc5_rising },
-    { label:"④ 三大法人20日集中度", val: c20 !== undefined ? (c20>0?"+":"")+c20+"%" : "—",     ok: sigs.conc20_positive },
+    { label:"① 外資買賣超", val: fn != null ? `${arrow(fn)} ${fmt(fn)}張` : "—", ok: sigs.foreign_flip },
+    { label:"② 三大法人",   val: tn != null ? `${arrow(tn)} ${fmt(tn)}張` : "—", ok: sigs.total_positive },
+    { label:"③ 三大法人5日集中度",  val: c5 != null ? (c5>0?"+":"")+c5+"%" : "—",       ok: sigs.conc5_rising },
+    { label:"④ 三大法人20日集中度", val: c20 != null ? (c20>0?"+":"")+c20+"%" : "—",     ok: sigs.conc20_positive },
     { label:"⑤ 融資餘額",   val: mb != null ? mb.toLocaleString()+"張"+(sb!=null?" (融券"+sb.toLocaleString()+")" :"") : "—", ok: sigs.margin_shrink },
     { label:"⑥ 守支撐",     val: wscore >= 1 ? "✅" : "—",                              ok: sigs.price_support },
   ];
 
-  const streakStr = streak < 0 ? `連續賣超 ${Math.abs(streak)} 天` :
-                    streak > 0 ? `連續買超 ${streak} 天` : "今日翻轉";
+  const streakSuffix = h.streak_complete === false ? "（前日缺漏）" : "";
+  const streakStr = streak == null ? "資料不足" :
+                    streak < 0 ? `連續賣超 ${Math.abs(streak)} 天${streakSuffix}` :
+                    streak > 0 ? `連續買超 ${streak} 天${streakSuffix}` : "今日翻轉";
 
   const sigHtml = sigItems.map(s =>
     `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px">
       <span style="color:var(--muted)">${s.label}</span>
-      <span>${s.val} ${s.ok !== undefined ? (s.ok ? "✅" : "❌") : ""}</span>
+      <span>${s.val} ${s.ok === undefined ? "" : s.ok === null ? "—" : (s.ok ? "✅" : "❌")}</span>
     </div>`
   ).join("");
 
@@ -795,6 +812,7 @@ function holdingCard(h) {
     </div>
     <div class="card-body">
       ${sigHtml}
+      ${incompleteHtml}
       ${trendHtml}
     </div>
   </div>`;
