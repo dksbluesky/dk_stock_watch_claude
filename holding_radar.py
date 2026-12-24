@@ -192,6 +192,7 @@ def fetch_institutional(code: str, date: str) -> dict:
                     "trust_net":     trust_net,
                     "dealer_net":    dealer_net,
                     "total_net":     total_net,   # 三大法人合計
+                    "inst_date":     date,
                     "inst_source":   "twse_t86",
                     "inst_complete": inst_complete,
                 }
@@ -203,6 +204,7 @@ def fetch_institutional(code: str, date: str) -> dict:
 # ── FinMind：當日三大法人（T86 被擋時的備援） ───────────────
 REQUIRED_FINMIND_INST_NAMES = {
     "Foreign_Investor",
+    "Foreign_Dealer_Self",
     "Investment_Trust",
     "Dealer_self",
     "Dealer_Hedging",
@@ -216,11 +218,11 @@ FINMIND_INST_CATEGORY = {
 }
 
 
-def _aggregate_finmind_inst_records(records: list) -> dict:
-    """彙總 FinMind 三大法人明細。
-    必須具備完整核心類別（含明確的 0）且無缺失欄位；否則 total_net 與受影響類別回傳 None，
-    絕不將部分群組加總冒充完整三大法人合計。"""
-    sums = {"foreign_net": 0, "trust_net": 0, "dealer_net": 0, "total_net": 0}
+def _aggregate_finmind_inst_records(records: list, inst_date: str | None = None) -> dict:
+    """彙總 FinMind 三大法人明細（先加總原始股數 buy - sell，再除以 1000 換算成張）。
+    必須明確涵蓋全部五個類別（含 Foreign_Dealer_Self 與真正的 0）且無缺失欄位；
+    否則 total_net 與受影響類別回傳 None，絕不將部分群組加總冒充完整三大法人合計。"""
+    share_sums = {"foreign_net": 0, "trust_net": 0, "dealer_net": 0, "total_net": 0}
     seen_names = set()
     invalid_cats = set()
     has_invalid_any = False
@@ -235,14 +237,14 @@ def _aggregate_finmind_inst_records(records: list) -> dict:
             if cat:
                 invalid_cats.add(cat)
             continue
-        net = (buy - sell) // 1000
+        net_shares = buy - sell
         if name:
             seen_names.add(name)
         if cat:
-            sums[cat] += net
-        sums["total_net"] += net
+            share_sums[cat] += net_shares
+        share_sums["total_net"] += net_shares
 
-    if "Foreign_Investor" not in seen_names:
+    if "Foreign_Investor" not in seen_names or "Foreign_Dealer_Self" not in seen_names:
         invalid_cats.add("foreign_net")
     if "Investment_Trust" not in seen_names:
         invalid_cats.add("trust_net")
@@ -256,10 +258,11 @@ def _aggregate_finmind_inst_records(records: list) -> dict:
     )
 
     result = {
-        "foreign_net":   None if "foreign_net" in invalid_cats else sums["foreign_net"],
-        "trust_net":     None if "trust_net" in invalid_cats else sums["trust_net"],
-        "dealer_net":    None if "dealer_net" in invalid_cats else sums["dealer_net"],
-        "total_net":     sums["total_net"] if complete else None,
+        "foreign_net":   None if "foreign_net" in invalid_cats else share_sums["foreign_net"] // 1000,
+        "trust_net":     None if "trust_net" in invalid_cats else share_sums["trust_net"] // 1000,
+        "dealer_net":    None if "dealer_net" in invalid_cats else share_sums["dealer_net"] // 1000,
+        "total_net":     share_sums["total_net"] // 1000 if complete else None,
+        "inst_date":     inst_date,
         "inst_source":   "finmind",
         "inst_complete": complete,
     }
@@ -285,7 +288,7 @@ def fetch_institutional_finmind(code: str, date: str) -> dict:
         data = r.json()
         if data.get("status") != 200 or not data.get("data"):
             return {}
-        return _aggregate_finmind_inst_records(data["data"])
+        return _aggregate_finmind_inst_records(data["data"], inst_date=date)
     except Exception as e:
         print(f"  FinMind 當日三大法人抓取失敗: {e}")
         return {}
@@ -295,8 +298,8 @@ def fetch_institutional_finmind(code: str, date: str) -> dict:
 def fetch_finmind_history(code: str, days: int = 35, end_date: str | None = None) -> list:
     """
     FinMind TaiwanStockInstitutionalInvestorsBuySell（免費）
-    回傳 [{"date":"20260504","foreign_net":9111,"trust_net":809,
-            "dealer_net":377,"total_net":10298,"inst_source":"finmind"}, ...]
+    回傳 [{"date":"20260504","inst_date":"20260504","foreign_net":9111,"trust_net":809,
+            "dealer_net":377,"total_net":10298,"inst_source":"finmind","inst_complete":True}, ...]
     """
     end = datetime.strptime(end_date, "%Y%m%d").date() if end_date else datetime.now(TW_TZ).date()
     start = end - timedelta(days=days + 10)
@@ -323,7 +326,7 @@ def fetch_finmind_history(code: str, days: int = 35, end_date: str | None = None
 
         results = []
         for d in sorted(grouped):
-            agg = _aggregate_finmind_inst_records(grouped[d])
+            agg = _aggregate_finmind_inst_records(grouped[d], inst_date=d)
             if agg:
                 results.append({"date": d, **agg})
         return results
@@ -537,6 +540,61 @@ def _apply_verified_margin(entry: dict, incoming: dict, entry_date: str) -> bool
     return True
 
 
+INST_FIELDS = (
+    "foreign_buy",
+    "foreign_sell",
+    "foreign_net",
+    "trust_buy",
+    "trust_sell",
+    "trust_net",
+    "dealer_net",
+    "total_net",
+    "inst_date",
+    "inst_source",
+    "inst_complete",
+)
+
+
+def _is_verified_inst_for_date(rec: dict | None, target_date: str | None) -> bool:
+    """回傳 rec 是否包含指定交易日且具驗證來源的完整三大法人資料。"""
+    if not rec or not target_date:
+        return False
+    if rec.get("inst_date") != target_date or not rec.get("inst_source") or rec.get("inst_complete") is not True:
+        return False
+    for k in ("foreign_net", "trust_net", "dealer_net", "total_net"):
+        v = rec.get(k)
+        if not (isinstance(v, (int, float)) and not isinstance(v, bool)):
+            return False
+    return True
+
+
+def _apply_verified_inst(entry: dict, incoming: dict, entry_date: str) -> bool:
+    """以原子群組方式覆寫三大法人欄位。
+    僅接受與 entry_date 完全相符、具驗證來源且完整 (inst_complete=True) 的資料；
+    若為部分/未驗證資料，絕不覆寫既有已驗證記錄，也不得將舊數字標記為已驗證。"""
+    if not _is_verified_inst_for_date(incoming, entry_date):
+        return False
+    for k in ("foreign_buy", "foreign_sell", "trust_buy", "trust_sell"):
+        v = incoming.get(k)
+        entry[k] = v if (isinstance(v, (int, float)) and not isinstance(v, bool)) else None
+    entry["foreign_net"] = incoming["foreign_net"]
+    entry["trust_net"] = incoming["trust_net"]
+    entry["dealer_net"] = incoming["dealer_net"]
+    entry["total_net"] = incoming["total_net"]
+    entry["inst_date"] = entry_date
+    entry["inst_source"] = incoming["inst_source"]
+    entry["inst_complete"] = True
+    return True
+
+
+def normalized_inst_net(entry: dict | None, field: str) -> int | None:
+    if not entry:
+        return None
+    if not _is_verified_inst_for_date(entry, entry.get("date")):
+        return None
+    return entry.get(field)
+
+
 def is_unverified_legacy_margin_zero(entry: dict) -> bool:
     """辨識舊版 FinMind 欄位錯誤 (MarginPurchaseBalance -> 0) 產生的未驗證零值。
     若已有 margin_source、margin_prev 或 TWSE T86 欄位 (foreign_buy)，則視為已驗證資料。"""
@@ -560,13 +618,11 @@ def normalized_margin_balance(entry: dict | None) -> int | None:
 def _has_valid_conc_record(entry: dict | None) -> bool:
     if not entry:
         return False
-    if entry.get("inst_complete") is False:
+    if not _is_verified_inst_for_date(entry, entry.get("date")):
         return False
-    tn = entry.get("total_net")
     vol = entry.get("volume")
     return (
-        isinstance(tn, (int, float)) and not isinstance(tn, bool)
-        and isinstance(vol, (int, float)) and not isinstance(vol, bool)
+        isinstance(vol, (int, float)) and not isinstance(vol, bool)
         and vol > 0
     )
 
@@ -579,7 +635,7 @@ def calc_concentration(
 ) -> float | None:
     """
     集中度 = 近N個實際交易日三大法人合計買賣超 / 近N個實際交易日總成交量 * 100
-    若任何應有交易日缺失、total_net 為 None、或成交量缺失/<=0，回傳 None，
+    若任何應有交易日缺失、三大法人未驗證/不完整、或成交量缺失/<=0，回傳 None，
     不以舊日期遞補，也不將真正的 0 視為缺失。
     """
     if expected_dates is not None:
@@ -605,27 +661,25 @@ def calc_concentration(
 def calc_streak(history_list: list, expected_dates: list[str]) -> tuple[int | None, bool]:
     """
     計算外資連續買超/賣超交易日數，嚴格依照實際 TWSE 交易日順序回溯。
-    遇缺漏交易日或缺失 foreign_net 即停止並標記 complete=False，避免跨缺口誤算連買/連賣。
+    遇缺漏交易日或未驗證/缺失 foreign_net 即停止並標記 complete=False，避免跨缺口誤算連買/連賣。
     真正的 foreign_net == 0 視為中性日（回傳 0）。
     """
     if not expected_dates:
         return None, False
     by_date = {d["date"]: d for d in history_list if d.get("date")}
-    today_entry = by_date.get(expected_dates[-1])
-    if not today_entry or today_entry.get("foreign_net") is None:
+    today_net = normalized_inst_net(by_date.get(expected_dates[-1]), "foreign_net")
+    if today_net is None:
         return None, False
-    today_net = today_entry["foreign_net"]
     if today_net == 0:
         return 0, True
 
     streak = 0
     complete = True
     for d in reversed(expected_dates):
-        entry = by_date.get(d)
-        if not entry or entry.get("foreign_net") is None:
+        net = normalized_inst_net(by_date.get(d), "foreign_net")
+        if net is None:
             complete = False
             break
-        net = entry["foreign_net"]
         if today_net > 0 and net > 0:
             streak += 1
         elif today_net < 0 and net < 0:
@@ -652,8 +706,8 @@ def build_history_5d(history_list: list, expected_5: list[str]) -> list[dict]:
         else:
             out.append({
                 "date": d,
-                "foreign_net": entry.get("foreign_net"),
-                "total_net": entry.get("total_net"),
+                "foreign_net": normalized_inst_net(entry, "foreign_net"),
+                "total_net": normalized_inst_net(entry, "total_net"),
                 "margin_balance": normalized_margin_balance(entry),
                 "missing": False,
             })
@@ -661,21 +715,11 @@ def build_history_5d(history_list: list, expected_5: list[str]) -> list[dict]:
 
 
 def _merge_entry(existing: dict, incoming: dict):
-    """將新抓到的非融資欄位補進既有記錄，絕不局部更新或重標任何融資欄位。
-    完整三大法人資料 (inst_complete=True) 可覆蓋舊的部分/不完整法人欄位。"""
-    incoming_inst_complete = incoming.get("inst_complete") is True
-    existing_inst_incomplete = existing.get("inst_complete") is False
-    inst_keys = {
-        "foreign_buy", "foreign_sell", "foreign_net",
-        "trust_buy", "trust_sell", "trust_net",
-        "dealer_net", "total_net", "inst_source", "inst_complete",
-    }
+    """僅合併非原子欄位（例如 volume），絕不局部更新或重標任何融資或三大法人欄位。"""
     for k, v in incoming.items():
-        if k in MARGIN_FIELDS or v is None:
+        if k in MARGIN_FIELDS or k in INST_FIELDS or v is None:
             continue
-        if k in inst_keys and incoming_inst_complete and existing_inst_incomplete:
-            existing[k] = v
-        elif existing.get(k) is None:
+        if existing.get(k) is None:
             existing[k] = v
 
 
@@ -704,7 +748,8 @@ def analyze_holding(
     vol_map = fetch_volume_history(code)
     vol     = fetch_volume(code, date, vol_map)
 
-    today_data = {**inst, "volume": vol, "date": date}
+    today_scalar = {"volume": vol, "date": date}
+    fresh_today_inst = False
     fresh_today_margin = False
 
     # 取得實際最近 21 個官方 TWSE 交易日（20 日集中度 + conc5_rising 前一日 5 日視窗）
@@ -725,23 +770,24 @@ def analyze_holding(
         elif entry.get("volume") == 0 and entry["date"] in vol_map and vol_map[entry["date"]] > 0:
             entry["volume"] = vol_map[entry["date"]]
 
-    # 加入或合併今日已抓到的資料；若當日融資有已驗證官方資料，一律原子覆寫（含同日修正）
+    # 加入或合併今日已抓到的資料；完整日期相符的法人/融資資料皆採原子群組覆寫
     if date in by_date:
         existing_today = by_date[date]
-        _merge_entry(existing_today, today_data)
+        _merge_entry(existing_today, today_scalar)
+        fresh_today_inst = _apply_verified_inst(existing_today, inst, date)
         fresh_today_margin = _apply_verified_margin(existing_today, margin, date)
     else:
-        new_today = dict(today_data)
+        new_today = dict(today_scalar)
+        fresh_today_inst = _apply_verified_inst(new_today, inst, date)
         fresh_today_margin = _apply_verified_margin(new_today, margin, date)
         h_list.append(new_today)
         by_date[date] = new_today
 
-    # 若日曆已驗證且近 21 個交易日有缺漏（或部分不完整），從 FinMind 補抓
+    # 若日曆已驗證且近 21 個交易日有缺漏/未驗證，從 FinMind 補抓
     if calendar_verified:
         missing_for_backfill = [
             d for d in expected_21
             if not _has_valid_conc_record(by_date.get(d))
-            or by_date.get(d, {}).get("foreign_net") is None
         ]
     else:
         eligible_hist = [d for d in by_date if d <= date and _has_valid_conc_record(by_date.get(d))]
@@ -753,14 +799,14 @@ def analyze_holding(
         for rec in fin_records:
             d = rec["date"]
             if d not in by_date:
-                new_entry = {
-                    **rec,
-                    "volume": vol_map.get(d),
-                }
+                new_entry = {"date": d, "volume": vol_map.get(d)}
+                _apply_verified_inst(new_entry, rec, d)
                 h_list.append(new_entry)
                 by_date[d] = new_entry
             else:
-                _merge_entry(by_date[d], {**rec, "volume": vol_map.get(d)})
+                _merge_entry(by_date[d], {"volume": vol_map.get(d)})
+                if not (d == date and fresh_today_inst):
+                    _apply_verified_inst(by_date[d], rec, d)
         print(f"  FinMind 補充後歷史筆數: {len(h_list)}")
 
     # 補充/重新驗證歷史融資餘額：任何缺失、無來源、或日期不符的記錄（含非零舊值如 694）
@@ -778,11 +824,11 @@ def analyze_holding(
     h_list = sorted(h_list, key=lambda x: x["date"])[-30:]
     history[code] = h_list
     by_date = {d["date"]: d for d in h_list if d.get("date")}
-    current_entry = by_date.get(date, today_data)
+    current_entry = by_date.get(date, {"date": date, "volume": vol})
 
-    # 指標（嚴格保留 None，不以 0 或 False 偽裝缺失）
-    foreign_net    = current_entry.get("foreign_net")
-    total_net      = current_entry.get("total_net")
+    # 指標（嚴格保留 None，不以 0、False 或未驗證舊數字偽裝）
+    foreign_net    = normalized_inst_net(current_entry, "foreign_net")
+    total_net      = normalized_inst_net(current_entry, "total_net")
     current_vol    = current_entry.get("volume")
     margin_balance = normalized_margin_balance(current_entry)
     short_balance  = current_entry.get("short_balance") if _is_verified_margin_for_date(current_entry, date) else None
