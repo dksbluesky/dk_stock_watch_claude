@@ -8,8 +8,16 @@ import requests
 import urllib3
 import json
 import os
+import sys
+import tempfile
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict
+
+try:
+    from zoneinfo import ZoneInfo
+    TW_TZ = ZoneInfo("Asia/Taipei")
+except Exception:
+    TW_TZ = timezone(timedelta(hours=8))
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -19,7 +27,6 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
 CHAT_ID = os.environ.get("CHAT_ID")
 FINMIND_TOKEN   = os.environ.get("FINMIND_TOKEN", "")
-TW_TZ = timezone(timedelta(hours=8))
 
 
 def parse_optional_int(value, divide_by: int = 1) -> int | None:
@@ -95,27 +102,37 @@ def send_telegram(text: str):
     return True
 
 
-def get_trading_date():
-    """取得最近交易日（台灣時間 UTC+8）。
-    Workflow 排在 UTC 8:00 AM = 台灣 4:00 PM，T86 已發佈，直接用當日。"""
-    tw_now = datetime.now(TW_TZ).replace(tzinfo=None)
-    d = tw_now
-    if d.hour < 16:          # 台灣 4PM 前用前一交易日
-        d -= timedelta(days=1)
-    while d.weekday() >= 5:
+def get_trading_date(now_tw: datetime | None = None) -> str:
+    """取得本次排程對應的目標日期（Asia/Taipei）。
+    Workflow 排在台北 16:37–19:07；16:00 前執行的延遲補跑對應前一日。
+    不在此處以工作日規則靜默猜測開休市；開市、國定假日、週末或日曆不明由 classify_trading_day 判定。"""
+    if now_tw is None:
+        tw = datetime.now(TW_TZ)
+    elif now_tw.tzinfo is None:
+        tw = now_tw.replace(tzinfo=TW_TZ)
+    else:
+        tw = now_tw.astimezone(TW_TZ)
+    d = tw.date()
+    if tw.hour < 16:          # 台北 16:00 前對應前一日（如跨夜延遲排程）
         d -= timedelta(days=1)
     return d.strftime("%Y%m%d")
 
 
-def fetch_trading_dates(end_date: str, lookback_days: int = 60) -> list[str]:
-    """從 FinMind TaiwanStockTradingDate 取得實際台股交易日清單（YYYYMMDD）。"""
+def fetch_trading_dates(
+    end_date: str,
+    lookback_days: int = 60,
+    lookahead_days: int = 0,
+) -> list[str]:
+    """從 FinMind TaiwanStockTradingDate 取得實際台股交易日清單（YYYYMMDD）。
+    當 lookahead_days > 0 時回傳涵蓋未來日期的完整清單，以便區分國定假日與日曆過舊。"""
     end_dt = datetime.strptime(end_date, "%Y%m%d").date()
     start_dt = end_dt - timedelta(days=lookback_days)
+    query_end_dt = end_dt + timedelta(days=max(0, lookahead_days))
     url = "https://api.finmindtrade.com/api/v4/data"
     params = {
         "dataset":    "TaiwanStockTradingDate",
         "start_date": start_dt.strftime("%Y-%m-%d"),
-        "end_date":   end_dt.strftime("%Y-%m-%d"),
+        "end_date":   query_end_dt.strftime("%Y-%m-%d"),
     }
     if FINMIND_TOKEN:
         params["token"] = FINMIND_TOKEN
@@ -129,10 +146,184 @@ def fetch_trading_dates(end_date: str, lookback_days: int = 60) -> list[str]:
             for rec in data.get("data", [])
             if rec.get("date")
         })
+        if lookahead_days > 0:
+            return dates
         return [d for d in dates if d <= end_date]
     except Exception as e:
         print(f"  FinMind 交易日曆抓取失敗: {e}")
         return []
+
+
+def fetch_twse_holidays(year: int) -> tuple[set[str] | None, str]:
+    """從 TWSE 官方休市行事曆取得指定西元年休市日期集合（YYYYMMDD）。
+    排除『開始交易』『照常交易』等非休市標記；失敗或空資料時回傳 (None, 'unavailable')。"""
+    url = f"https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?response=json&queryYear={year}"
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=20, verify=False)
+        if r.status_code != 200:
+            return None, "unavailable"
+        data = r.json()
+        if data.get("stat") != "OK":
+            return None, "unavailable"
+        rows = data.get("data")
+        if not isinstance(rows, list) or not rows:
+            return None, "unavailable"
+        holidays: set[str] = set()
+        for row in rows:
+            if not isinstance(row, list) or len(row) < 2:
+                continue
+            raw_date = str(row[0]).strip()
+            digits = "".join(ch for ch in raw_date if ch.isdigit())
+            if len(digits) != 8:
+                continue
+            name = str(row[1]).strip()
+            remark = str(row[2]).strip() if len(row) > 2 else ""
+            if "開始交易" in name or "照常交易" in remark:
+                continue
+            holidays.add(digits)
+        return holidays, "twse_holiday_schedule"
+    except Exception as e:
+        print(f"  TWSE 休市行事曆抓取失敗 ({year}): {e}")
+        return None, "unavailable"
+
+
+def classify_trading_day(
+    target_date: str,
+    trading_dates: list[str] | None = None,
+    twse_holidays: set[str] | None = None,
+) -> dict:
+    """判定 target_date（YYYYMMDD）為 trading_day / holiday / closed_weekend / unknown。
+    若官方行事曆不可用或過舊，平日絕不靜默視為開市，回傳 status='unknown'。"""
+    dt = datetime.strptime(target_date, "%Y%m%d").date()
+    is_weekend = dt.weekday() >= 5
+
+    if trading_dates:
+        all_dates = sorted({d for d in trading_dates if d})
+        eligible = [d for d in all_dates if d <= target_date]
+        if target_date in all_dates:
+            return {
+                "date": target_date,
+                "status": "trading_day",
+                "source": "finmind_trading_date",
+                "reason": "Listed in verified trading calendar",
+                "verified": True,
+                "trading_dates_up_to_date": eligible,
+            }
+        if all_dates and max(all_dates) > target_date:
+            return {
+                "date": target_date,
+                "status": "closed_weekend" if is_weekend else "holiday",
+                "source": "finmind_trading_date",
+                "reason": (
+                    "Weekend omitted from verified trading calendar"
+                    if is_weekend
+                    else "Market holiday omitted from verified trading calendar"
+                ),
+                "verified": True,
+                "trading_dates_up_to_date": eligible,
+            }
+        if twse_holidays is not None and target_date in twse_holidays:
+            return {
+                "date": target_date,
+                "status": "holiday",
+                "source": "twse_holiday_schedule",
+                "reason": "Listed as closed in TWSE official holiday schedule",
+                "verified": True,
+                "trading_dates_up_to_date": eligible,
+            }
+        if is_weekend:
+            return {
+                "date": target_date,
+                "status": "closed_weekend",
+                "source": "weekend",
+                "reason": "Weekend (not present in stale calendar)",
+                "verified": True,
+                "trading_dates_up_to_date": eligible,
+            }
+        latest = max(all_dates) if all_dates else "none"
+        return {
+            "date": target_date,
+            "status": "unknown",
+            "source": "unverified_stale",
+            "reason": f"Official trading calendar ends at {latest}, before target {target_date}",
+            "verified": False,
+            "trading_dates_up_to_date": eligible,
+        }
+
+    if twse_holidays is not None and target_date in twse_holidays:
+        return {
+            "date": target_date,
+            "status": "holiday",
+            "source": "twse_holiday_schedule",
+            "reason": "Listed as closed in TWSE official holiday schedule",
+            "verified": True,
+            "trading_dates_up_to_date": [],
+        }
+    if is_weekend:
+        return {
+            "date": target_date,
+            "status": "closed_weekend",
+            "source": "weekend",
+            "reason": "Weekend (calendar APIs unavailable)",
+            "verified": True,
+            "trading_dates_up_to_date": [],
+        }
+    return {
+        "date": target_date,
+        "status": "unknown",
+        "source": "unverified",
+        "reason": "No verified TWSE trading calendar available for weekday",
+        "verified": False,
+        "trading_dates_up_to_date": [],
+    }
+
+
+def _is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def is_publication_complete_for_date(
+    data: dict | None,
+    target_date: str,
+    required_codes: list[str],
+) -> tuple[bool, str]:
+    """嚴格檢查已發佈 JSON 是否已完整涵蓋 target_date 與全部指定標的（保留真正的 0）。"""
+    if not isinstance(data, dict):
+        return False, "invalid_json"
+    pub_date = data.get("date", "")
+    if pub_date != target_date:
+        return False, f"stale_date:{pub_date}!={target_date}"
+    holdings = data.get("holdings")
+    if not isinstance(holdings, list) or not holdings:
+        return False, "missing_holdings"
+
+    by_code = {str(h.get("code", "")).strip(): h for h in holdings if isinstance(h, dict)}
+    missing_codes = [c for c in required_codes if c not in by_code]
+    if missing_codes:
+        return False, f"missing_tickers:{','.join(missing_codes)}"
+
+    for code in required_codes:
+        h = by_code[code]
+        if h.get("date") != target_date:
+            return False, f"ticker_date_mismatch:{code}:{h.get('date')}"
+        if h.get("data_status") != "complete":
+            return False, f"ticker_incomplete:{code}:data_status={h.get('data_status')}"
+        if h.get("calendar_verified") is not True:
+            return False, f"ticker_unverified_calendar:{code}"
+        if h.get("history_complete_5d") is not True or h.get("history_complete_20d") is not True:
+            return False, f"ticker_history_incomplete:{code}"
+        if h.get("signals_available") != 6:
+            return False, f"ticker_signals_incomplete:{code}:{h.get('signals_available')}"
+        for field in ("foreign_net", "total_net", "margin_balance"):
+            if not _is_number(h.get(field)):
+                return False, f"ticker_missing_field:{code}:{field}"
+        hist5 = h.get("history_5d")
+        if not isinstance(hist5, list) or not any(
+            isinstance(row, dict) and row.get("date") == target_date and row.get("missing") is not True
+            for row in hist5
+        ):
+            return False, f"ticker_missing_history_row:{code}"
+    return True, "complete"
 
 
 def get_expected_trading_dates(
@@ -476,10 +667,27 @@ def load_history() -> dict:
     return {}
 
 
+def _write_json_atomic(path: str, payload: dict):
+    """以暫存檔 + os.replace 原子覆寫 JSON，避免中途失敗損毀既有已驗證檔案。"""
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".tmp_", suffix=".json", dir=parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
 def save_history(history: dict):
-    os.makedirs("data", exist_ok=True)
-    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-        json.dump(history, f, ensure_ascii=False, indent=2)
+    _write_json_atomic(HISTORY_FILE, history)
 
 
 # ── 資料完整性輔助 ────────────────────────────────────────────
@@ -985,18 +1193,143 @@ def format_telegram(results: list, date: str) -> str:
     return "\n".join(lines)
 
 
-def main():
-    print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M')}] 持倉籌碼雷達啟動...")
-    date = get_trading_date()
-    print(f"交易日：{date}")
+def resolve_day_status(target_date: str) -> dict:
+    """查詢 FinMind 交易日曆（含未來緩衝）並視需要比對 TWSE 官方休市行事曆。"""
+    trading_dates = fetch_trading_dates(target_date, lookback_days=60, lookahead_days=14)
+    twse_holidays = None
+    day_info = classify_trading_day(target_date, trading_dates=trading_dates, twse_holidays=None)
+    if day_info["status"] == "unknown":
+        year = int(target_date[:4])
+        twse_holidays, _ = fetch_twse_holidays(year)
+        day_info = classify_trading_day(
+            target_date,
+            trading_dates=trading_dates,
+            twse_holidays=twse_holidays,
+        )
+    return day_info
 
-    trading_dates = fetch_trading_dates(date)
-    if trading_dates and date in trading_dates:
-        print(f"官方交易日曆載入：{len(trading_dates)} 日（含 {date}）")
-    elif trading_dates:
-        print(f"官方交易日曆過舊（未含 {date}），將標記為 unverified_stale 並停用集中度/連續天數")
-    else:
-        print("官方交易日曆不可用，將標記為 unverified 並停用集中度/連續天數")
+
+def _write_github_env(values: dict[str, str]):
+    env_path = os.environ.get("GITHUB_ENV")
+    if not env_path:
+        return
+    with open(env_path, "a", encoding="utf-8") as f:
+        for k, v in values.items():
+            f.write(f"{k}={v}\n")
+
+
+def run_preflight(skip_if_complete: bool = False) -> int:
+    """排程前置檢查：
+    - holiday / closed_weekend -> SKIP=true，exit 0（不抓取、不失敗、不覆寫既有資料）
+    - unknown                  -> SKIP=true，exit 2（fail-safe，明確錯誤）
+    - trading_day + complete   -> skip_if_complete=True 時 SKIP=true，exit 0
+    - trading_day + needed     -> SKIP=false，exit 0
+    """
+    target_date = get_trading_date()
+    day_info = resolve_day_status(target_date)
+    status = day_info["status"]
+    required_codes = [h["code"] for h in HOLDINGS]
+
+    result = {
+        "target_date": target_date,
+        "day_status": status,
+        "calendar_source": day_info["source"],
+        "calendar_verified": day_info["verified"],
+        "reason": day_info["reason"],
+        "skip": False,
+        "skip_reason": "",
+    }
+
+    if status in ("holiday", "closed_weekend"):
+        result["skip"] = True
+        result["skip_reason"] = status
+        _write_github_env({
+            "SKIP": "true",
+            "SKIP_REASON": status,
+            "RADAR_TARGET_DATE": target_date,
+            "RADAR_DAY_STATUS": status,
+        })
+        print(f"PREFLIGHT {json.dumps(result, ensure_ascii=False)}")
+        print(f"已驗證非交易日（{target_date}, {status}, source={day_info['source']}）— 安全略過，保留上一筆確認資料。")
+        return 0
+
+    if status == "unknown":
+        result["skip"] = True
+        result["skip_reason"] = "calendar_unknown"
+        _write_github_env({
+            "SKIP": "true",
+            "SKIP_REASON": "calendar_unknown",
+            "RADAR_TARGET_DATE": target_date,
+            "RADAR_DAY_STATUS": status,
+        })
+        print(f"PREFLIGHT {json.dumps(result, ensure_ascii=False)}")
+        print(f"ERROR: 無法驗證交易日曆（{target_date}, source={day_info['source']}）：{day_info['reason']}。保留上一筆確認資料。")
+        return 2
+
+    if skip_if_complete:
+        try:
+            with open(OUTPUT_FILE, "r", encoding="utf-8") as f:
+                existing_data = json.load(f)
+        except Exception as e:
+            existing_data = None
+            print(f"既有輸出檔無法讀取（{e}），將執行更新。")
+        is_complete, pub_reason = is_publication_complete_for_date(
+            existing_data, target_date, required_codes
+        )
+        result["publication_reason"] = pub_reason
+        if is_complete:
+            result["skip"] = True
+            result["skip_reason"] = "already_complete"
+            _write_github_env({
+                "SKIP": "true",
+                "SKIP_REASON": "already_complete",
+                "RADAR_TARGET_DATE": target_date,
+                "RADAR_DAY_STATUS": status,
+            })
+            print(f"PREFLIGHT {json.dumps(result, ensure_ascii=False)}")
+            print(f"已確認 {target_date} 全部標的（{','.join(required_codes)}）資料完整 — 安全略過。")
+            return 0
+        print(f"需要更新 {target_date}（既有狀態：{pub_reason}）")
+
+    _write_github_env({
+        "SKIP": "false",
+        "SKIP_REASON": "",
+        "RADAR_TARGET_DATE": target_date,
+        "RADAR_DAY_STATUS": status,
+    })
+    print(f"PREFLIGHT {json.dumps(result, ensure_ascii=False)}")
+    return 0
+
+
+def main(argv: list[str] | None = None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if "--preflight" in args:
+        rc = run_preflight(skip_if_complete="--skip-if-complete" in args)
+        if rc != 0:
+            raise SystemExit(rc)
+        return
+
+    print(f"[{datetime.now(TW_TZ).strftime('%Y-%m-%d %H:%M')}] 持倉籌碼雷達啟動...")
+    date = get_trading_date()
+    print(f"目標日期（Asia/Taipei）：{date}")
+
+    day_info = resolve_day_status(date)
+    status = day_info["status"]
+    if status in ("holiday", "closed_weekend"):
+        print(
+            f"SKIP ({status}): {date} 為已驗證非交易日（source={day_info['source']}），"
+            "保留上一筆確認資料並安全結束。"
+        )
+        return
+    if status == "unknown":
+        print(
+            f"ERROR (calendar_unknown): 無法驗證 {date} 是否為交易日"
+            f"（source={day_info['source']}）：{day_info['reason']}。保留上一筆確認資料。"
+        )
+        raise RuntimeError(f"Unverified TWSE trading calendar for {date}: {day_info['reason']}")
+
+    trading_dates = day_info["trading_dates_up_to_date"]
+    print(f"官方交易日曆載入：{len(trading_dates)} 日（含 {date}，source={day_info['source']}）")
 
     history = load_history()
 
@@ -1014,16 +1347,20 @@ def main():
         avail = r.get("signals_available", 6)
         print(f"  {h['code']}: 外資{fn_str}張 三法人{tn_str}張 5d{c5_str} 20d{c20_str} 耗盡{r['exhaustion']}/6({avail}可用) ({r['data_status']})")
 
-    save_history(history)
-
     out = {
-        "generated": datetime.now().strftime("%Y/%m/%d %H:%M"),
+        "generated": datetime.now(TW_TZ).strftime("%Y/%m/%d %H:%M"),
         "date": date,
         "holdings": results,
     }
-    os.makedirs("data", exist_ok=True)
-    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, indent=2)
+    # Verify complete before overwriting published files; write atomically
+    required_codes = [h["code"] for h in HOLDINGS]
+    complete, pub_reason = is_publication_complete_for_date(out, date, required_codes)
+    if not complete:
+        print(f"  當日輸出資料尚未完整（{pub_reason}），保留上一筆確認資料，不覆寫 {OUTPUT_FILE}。")
+        raise RuntimeError(f"Holding output incomplete for {date}: {pub_reason}")
+
+    save_history(history)
+    _write_json_atomic(OUTPUT_FILE, out)
     print(f"JSON 已存到 {OUTPUT_FILE}")
 
     msg = format_telegram(results, date)
