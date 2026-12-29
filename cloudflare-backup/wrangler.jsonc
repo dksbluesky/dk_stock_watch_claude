@@ -5,7 +5,7 @@
   "compatibility_date": "2026-12-29",
   "triggers": {
     "crons": [
-      "30 11 * * 1-5"
+      "30 11 * * *"
     ]
   },
   "observability": {
@@ -22,10 +22,20 @@
     "PUBLIC_JSON_URL": "https://dksbluesky.github.io/dk_stock_watch_claude/data/holding_radar.json",
     "REQUIRED_CODES": "006208,2330,00878"
   },
-  "kv_namespaces": [
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DISPATCH_COORDINATOR",
+        "class_name": "DispatchCoordinator"
+      }
+    ]
+  },
+  "migrations": [
     {
-      "binding": "BACKUP_STATE_KV",
-      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "DispatchCoordinator"
+      ]
     }
   ]
 }

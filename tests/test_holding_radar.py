@@ -71,7 +71,7 @@ class HoldingRadarDataIntegrityTests(unittest.TestCase):
         self.assertIsNone(hr.parse_optional_int(False))
 
     def test_dec23_example_surfaces_gaps_and_does_not_drop_valid_offset_days(self):
-        history = json.loads((ROOT / "data/holding_history.json").read_text(encoding="utf-8"))
+        history = json.loads((ROOT / "tests/fixtures/holding_history_dec23_snapshot.json").read_text(encoding="utf-8"))
         # Add back the two valid records that old is_bad_total_net wrongly deleted
         # (from git commits 1077e72 / acea4fc) to verify analyze_holding preserves them.
         history["006208"].append({
@@ -627,27 +627,57 @@ class HoldingRadarScheduleAndCalendarTests(unittest.TestCase):
         self.assertEqual(d_stale["source"], "unverified_stale")
         self.assertFalse(d_stale["verified"])
 
+        # Unknown when FinMind list is sparse even if max date is after target weekday
+        d_sparse = hr.classify_trading_day("20261228", trading_dates=["20261224", "20270104"], twse_holidays=None)
+        self.assertEqual(d_sparse["status"], "unknown")
+        self.assertEqual(d_sparse["source"], "unverified_incomplete")
+        self.assertFalse(d_sparse["verified"])
+
+        # Conflict: 2027-02-01 marked open/last-trading in TWSE but absent from FinMind
+        d_conflict = hr.classify_trading_day(
+            "20270201",
+            trading_dates=["20270129", "20270210"],
+            twse_holidays={"20270204"},
+            twse_open_days={"20270201"},
+        )
+        self.assertEqual(d_conflict["status"], "unknown")
+        self.assertEqual(d_conflict["source"], "calendar_conflict")
+        self.assertFalse(d_conflict["verified"])
+
         # Holiday fallback via TWSE holidaySchedule even when FinMind is unavailable
         d_twse_hol = hr.classify_trading_day("20261225", trading_dates=None, twse_holidays={"20261225", "20270101"})
         self.assertEqual(d_twse_hol["status"], "holiday")
         self.assertEqual(d_twse_hol["source"], "twse_holiday_schedule")
         self.assertTrue(d_twse_hol["verified"])
 
-    def test_fetch_twse_holidays_excludes_start_trading_entries(self):
-        payload = {
-            "stat": "OK",
+    def test_fetch_twse_holidays_lowercase_ok_wrong_year_and_last_trading_day(self):
+        # Actual TWSE API returns lowercase stat="ok" and includes 2027-02-01 農曆春節前最後交易日
+        payload_2027 = {
+            "stat": "ok",
             "data": [
                 ["2027-01-01", "中華民國開國紀念日", "依規定放假1日。"],
                 ["2027-01-04", "國曆新年開始交易日", "照常交易"],
-                ["2026-12-25", "行憲紀念日", "無交易，僅辦理結算交割。"],
+                ["2027-02-01", "農曆春節前最後交易日", ""],
+                ["2027-02-04", "農曆春節", "無交易，僅辦理結算交割。"],
             ],
         }
-        with patch.object(hr.requests, "get", return_value=_mock_response(payload)):
-            holidays, src = hr.fetch_twse_holidays(2027)
-        self.assertEqual(src, "twse_holiday_schedule")
-        self.assertIn("20270101", holidays)
-        self.assertIn("20261225", holidays)
-        self.assertNotIn("20270104", holidays)
+        with patch.object(hr.requests, "get", return_value=_mock_response(payload_2027)):
+            info_2027 = hr.fetch_twse_holiday_schedule(2027)
+        self.assertEqual(info_2027["source"], "twse_holiday_schedule")
+        self.assertTrue(info_2027["year_covered"])
+        self.assertIn("20270101", info_2027["holidays"])
+        self.assertIn("20270204", info_2027["holidays"])
+        self.assertNotIn("20270104", info_2027["holidays"])
+        self.assertNotIn("20270201", info_2027["holidays"])
+        self.assertIn("20270201", info_2027["open_days"])
+        self.assertIn("20270104", info_2027["open_days"])
+
+        # Wrong-year quirk: requested 2026 but API returned only 2027 rows
+        with patch.object(hr.requests, "get", return_value=_mock_response(payload_2027)):
+            wrong = hr.fetch_twse_holiday_schedule(2026)
+        self.assertEqual(wrong["source"], "wrong_year")
+        self.assertFalse(wrong["year_covered"])
+        self.assertIsNone(wrong["holidays"])
 
     def test_is_publication_complete_for_date_and_preserves_genuine_zeros(self):
         codes = ["006208", "2330", "00878"]
@@ -673,6 +703,30 @@ class HoldingRadarScheduleAndCalendarTests(unittest.TestCase):
         ok_inc, r_inc = hr.is_publication_complete_for_date(inc, "20261228", codes)
         self.assertFalse(ok_inc)
         self.assertIn("ticker_incomplete:2330", r_inc)
+
+    def test_preflight_backup_overlap_skips_if_complete_and_manual_force_runs(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = Path(tmp) / "holding_radar.json"
+            out_path.write_text(json.dumps(self._complete_pub("20261228"), ensure_ascii=False), encoding="utf-8")
+            env_backup = Path(tmp) / "env_backup"
+            env_manual = Path(tmp) / "env_manual"
+
+            with patch.object(hr, "OUTPUT_FILE", str(out_path)), \
+                 patch.object(hr, "resolve_day_status", return_value={
+                     "date": "20261228", "status": "trading_day", "source": "finmind_trading_date",
+                     "reason": "Listed", "verified": True, "trading_dates_up_to_date": ["20261228"],
+                 }):
+                with patch.dict("os.environ", {"GITHUB_ENV": str(env_backup)}, clear=False):
+                    rc_backup = hr.run_preflight(skip_if_complete=True, requested_target_date="20261228")
+                self.assertEqual(rc_backup, 0)
+                self.assertIn("SKIP=true", env_backup.read_text(encoding="utf-8"))
+                self.assertIn("SKIP_REASON=already_complete", env_backup.read_text(encoding="utf-8"))
+
+                with patch.dict("os.environ", {"GITHUB_ENV": str(env_manual)}, clear=False):
+                    rc_manual = hr.run_preflight(skip_if_complete=False, requested_target_date="20261228")
+                self.assertEqual(rc_manual, 0)
+                self.assertIn("SKIP=false", env_manual.read_text(encoding="utf-8"))
 
     def test_main_and_preflight_preserve_prior_json_on_holiday_and_unknown(self):
         import tempfile

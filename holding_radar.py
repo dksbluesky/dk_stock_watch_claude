@@ -154,53 +154,194 @@ def fetch_trading_dates(
         return []
 
 
+TWSE_OPEN_DAY_NAME_KEYWORDS = (
+    "開始交易",
+    "最後交易日",
+    "照常交易",
+    "開盤日",
+)
+TWSE_OPEN_DAY_REMARK_KEYWORDS = (
+    "照常交易",
+    "正常交易",
+)
+TWSE_CLOSED_REMARK_KEYWORDS = (
+    "休市",
+    "無交易",
+    "停止交易",
+    "放假",
+    "補假",
+    "調整放假",
+    "彈性放假",
+    "例假日",
+    "逢星期",
+)
+TWSE_CLOSED_NAME_KEYWORDS = (
+    "紀念日",
+    "春節",
+    "除夕",
+    "清明",
+    "端午",
+    "中秋",
+    "勞動節",
+    "國慶日",
+    "元旦",
+    "和平紀念日",
+    "教師節",
+    "光復節",
+    "兒童節",
+    "民族掃墓節",
+    "補假",
+    "調整放假",
+    "休市",
+    "颱風",
+    "停止交易",
+)
+
+
+def _parse_strict_yyyymmdd(raw: str) -> str | None:
+    digits = "".join(ch for ch in str(raw).strip() if ch.isdigit())
+    if len(digits) != 8:
+        return None
+    try:
+        datetime.strptime(digits, "%Y%m%d")
+        return digits
+    except ValueError:
+        return None
+
+
+def parse_twse_holiday_schedule(payload: dict | None, requested_year: int) -> dict:
+    """解析 TWSE holidaySchedule JSON：
+    - stat 大小寫不敏感（實際 API 回傳小寫 'ok'）
+    - 驗證回傳資料是否確實涵蓋 requested_year（實際 API 曾於請求 2026 時回傳 queryYear=2027）
+    - 明確區分『開始交易 / 最後交易日 / 照常交易』與真正的休市日，避免誤判 2027-02-01 等交易日
+    """
+    if not isinstance(payload, dict):
+        return {"holidays": None, "open_days": None, "source": "unavailable", "year_covered": False}
+    stat = str(payload.get("stat", "")).strip().lower()
+    if stat != "ok":
+        return {"holidays": None, "open_days": None, "source": "unavailable", "year_covered": False}
+    rows = payload.get("data")
+    if not isinstance(rows, list) or not rows:
+        return {"holidays": None, "open_days": None, "source": "unavailable", "year_covered": False}
+
+    holidays: set[str] = set()
+    open_days: set[str] = set()
+    all_dates: list[str] = []
+    year_prefix = str(requested_year)
+
+    for row in rows:
+        if not isinstance(row, list) or len(row) < 2:
+            continue
+        date_str = _parse_strict_yyyymmdd(row[0])
+        if not date_str:
+            continue
+        all_dates.append(date_str)
+        name = str(row[1]).strip()
+        remark = str(row[2]).strip() if len(row) > 2 else ""
+
+        is_explicit_open = (
+            any(kw in name for kw in TWSE_OPEN_DAY_NAME_KEYWORDS)
+            or any(kw in remark for kw in TWSE_OPEN_DAY_REMARK_KEYWORDS)
+        )
+        if is_explicit_open:
+            open_days.add(date_str)
+            continue
+
+        is_explicit_closed = (
+            any(kw in remark for kw in TWSE_CLOSED_REMARK_KEYWORDS)
+            or any(kw in name for kw in TWSE_CLOSED_NAME_KEYWORDS)
+        )
+        if is_explicit_closed:
+            holidays.add(date_str)
+
+    year_covered = any(d.startswith(year_prefix) for d in all_dates)
+    if not year_covered:
+        return {
+            "holidays": None,
+            "open_days": None,
+            "source": "wrong_year",
+            "year_covered": False,
+        }
+
+    return {
+        "holidays": holidays,
+        "open_days": open_days,
+        "source": "twse_holiday_schedule",
+        "year_covered": True,
+    }
+
+
 def fetch_twse_holidays(year: int) -> tuple[set[str] | None, str]:
-    """從 TWSE 官方休市行事曆取得指定西元年休市日期集合（YYYYMMDD）。
-    排除『開始交易』『照常交易』等非休市標記；失敗或空資料時回傳 (None, 'unavailable')。"""
+    """相容既有介面：回傳 (holidays_set_or_None, source)。"""
+    info = fetch_twse_holiday_schedule(year)
+    return info["holidays"], info["source"]
+
+
+def fetch_twse_holiday_schedule(year: int) -> dict:
+    """從 TWSE 官方休市行事曆取得指定西元年之休市日與明確開市/最後交易日清單。"""
     url = f"https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?response=json&queryYear={year}"
     try:
         r = requests.get(url, headers=HEADERS, timeout=20, verify=False)
         if r.status_code != 200:
-            return None, "unavailable"
+            return {"holidays": None, "open_days": None, "source": "unavailable", "year_covered": False}
         data = r.json()
-        if data.get("stat") != "OK":
-            return None, "unavailable"
-        rows = data.get("data")
-        if not isinstance(rows, list) or not rows:
-            return None, "unavailable"
-        holidays: set[str] = set()
-        for row in rows:
-            if not isinstance(row, list) or len(row) < 2:
-                continue
-            raw_date = str(row[0]).strip()
-            digits = "".join(ch for ch in raw_date if ch.isdigit())
-            if len(digits) != 8:
-                continue
-            name = str(row[1]).strip()
-            remark = str(row[2]).strip() if len(row) > 2 else ""
-            if "開始交易" in name or "照常交易" in remark:
-                continue
-            holidays.add(digits)
-        return holidays, "twse_holiday_schedule"
+        return parse_twse_holiday_schedule(data, year)
     except Exception as e:
         print(f"  TWSE 休市行事曆抓取失敗 ({year}): {e}")
-        return None, "unavailable"
+        return {"holidays": None, "open_days": None, "source": "unavailable", "year_covered": False}
+
+
+def _finmind_brackets_densely(valid_dates: list[str], target_date: str) -> bool:
+    """僅當 FinMind 回傳的有效日期同時嚴格夾住 target_date（前後各 14 日內皆有交易日）
+    且在 ±14 日視窗內至少有 8 個有效交易日時，才可視為完整日曆（避免殘缺清單誤判休市）。"""
+    target_dt = datetime.strptime(target_date, "%Y%m%d").date()
+    prev_ok = False
+    next_ok = False
+    window_count = 0
+    for d in valid_dates:
+        dt = datetime.strptime(d, "%Y%m%d").date()
+        delta = (dt - target_dt).days
+        if -14 <= delta <= 14:
+            window_count += 1
+            if delta < 0:
+                prev_ok = True
+            elif delta > 0:
+                next_ok = True
+    return prev_ok and next_ok and window_count >= 8
 
 
 def classify_trading_day(
     target_date: str,
     trading_dates: list[str] | None = None,
     twse_holidays: set[str] | None = None,
+    twse_open_days: set[str] | None = None,
 ) -> dict:
     """判定 target_date（YYYYMMDD）為 trading_day / holiday / closed_weekend / unknown。
-    若官方行事曆不可用或過舊，平日絕不靜默視為開市，回傳 status='unknown'。"""
+    若官方行事曆不可用、年份不符、互相衝突、過舊或過於稀疏，平日絕不靜默視為開市或休市，回傳 status='unknown'。"""
     dt = datetime.strptime(target_date, "%Y%m%d").date()
     is_weekend = dt.weekday() >= 5
+    open_set = twse_open_days if isinstance(twse_open_days, set) else set()
+    holiday_set = twse_holidays if isinstance(twse_holidays, set) else set()
 
+    valid_dates: list[str] = []
     if trading_dates:
-        all_dates = sorted({d for d in trading_dates if d})
-        eligible = [d for d in all_dates if d <= target_date]
-        if target_date in all_dates:
+        valid_dates = sorted({
+            d for raw in trading_dates
+            if (d := _parse_strict_yyyymmdd(raw)) is not None
+        })
+    eligible = [d for d in valid_dates if d <= target_date]
+
+    if valid_dates:
+        if target_date in valid_dates:
+            if target_date in holiday_set:
+                return {
+                    "date": target_date,
+                    "status": "unknown",
+                    "source": "calendar_conflict",
+                    "reason": "Target date listed as open in FinMind but closed in TWSE holidaySchedule",
+                    "verified": False,
+                    "trading_dates_up_to_date": eligible,
+                }
             return {
                 "date": target_date,
                 "status": "trading_day",
@@ -209,20 +350,18 @@ def classify_trading_day(
                 "verified": True,
                 "trading_dates_up_to_date": eligible,
             }
-        if all_dates and max(all_dates) > target_date:
+
+        # target_date is NOT in FinMind valid_dates
+        if target_date in open_set:
             return {
                 "date": target_date,
-                "status": "closed_weekend" if is_weekend else "holiday",
-                "source": "finmind_trading_date",
-                "reason": (
-                    "Weekend omitted from verified trading calendar"
-                    if is_weekend
-                    else "Market holiday omitted from verified trading calendar"
-                ),
-                "verified": True,
+                "status": "unknown",
+                "source": "calendar_conflict",
+                "reason": "Target date explicitly marked as open/last-trading in TWSE holidaySchedule but absent from FinMind",
+                "verified": False,
                 "trading_dates_up_to_date": eligible,
             }
-        if twse_holidays is not None and target_date in twse_holidays:
+        if target_date in holiday_set:
             return {
                 "date": target_date,
                 "status": "holiday",
@@ -231,26 +370,54 @@ def classify_trading_day(
                 "verified": True,
                 "trading_dates_up_to_date": eligible,
             }
+        if _finmind_brackets_densely(valid_dates, target_date):
+            return {
+                "date": target_date,
+                "status": "closed_weekend" if is_weekend else "holiday",
+                "source": "finmind_trading_date",
+                "reason": (
+                    "Weekend omitted from dense verified trading calendar"
+                    if is_weekend
+                    else "Market holiday omitted from dense verified trading calendar"
+                ),
+                "verified": True,
+                "trading_dates_up_to_date": eligible,
+            }
         if is_weekend:
             return {
                 "date": target_date,
                 "status": "closed_weekend",
                 "source": "weekend",
-                "reason": "Weekend (not present in stale calendar)",
+                "reason": "Weekend (not present in stale or sparse calendar)",
                 "verified": True,
                 "trading_dates_up_to_date": eligible,
             }
-        latest = max(all_dates) if all_dates else "none"
+        latest = max(valid_dates) if valid_dates else "none"
+        reason = (
+            f"Official trading calendar ends at {latest}, before target {target_date}"
+            if latest < target_date
+            else f"Official trading calendar is too sparse/incomplete to prove {target_date} is closed"
+        )
         return {
             "date": target_date,
             "status": "unknown",
-            "source": "unverified_stale",
-            "reason": f"Official trading calendar ends at {latest}, before target {target_date}",
+            "source": "unverified_stale" if latest < target_date else "unverified_incomplete",
+            "reason": reason,
             "verified": False,
             "trading_dates_up_to_date": eligible,
         }
 
-    if twse_holidays is not None and target_date in twse_holidays:
+    # FinMind unavailable / empty
+    if target_date in open_set:
+        return {
+            "date": target_date,
+            "status": "trading_day",
+            "source": "twse_holiday_schedule",
+            "reason": "Explicitly marked as open/last-trading in TWSE official holiday schedule",
+            "verified": True,
+            "trading_dates_up_to_date": [],
+        }
+    if target_date in holiday_set:
         return {
             "date": target_date,
             "status": "holiday",
@@ -1194,19 +1361,19 @@ def format_telegram(results: list, date: str) -> str:
 
 
 def resolve_day_status(target_date: str) -> dict:
-    """查詢 FinMind 交易日曆（含未來緩衝）並視需要比對 TWSE 官方休市行事曆。"""
+    """查詢 FinMind 交易日曆（含未來緩衝）；若 target_date 不在 FinMind 或結果為 unknown，
+    一律比對 TWSE 官方休市行事曆（含明確開市/最後交易日與年度覆蓋檢查）。"""
     trading_dates = fetch_trading_dates(target_date, lookback_days=60, lookahead_days=14)
-    twse_holidays = None
-    day_info = classify_trading_day(target_date, trading_dates=trading_dates, twse_holidays=None)
-    if day_info["status"] == "unknown":
+    if target_date not in trading_dates:
         year = int(target_date[:4])
-        twse_holidays, _ = fetch_twse_holidays(year)
-        day_info = classify_trading_day(
+        twse_info = fetch_twse_holiday_schedule(year)
+        return classify_trading_day(
             target_date,
             trading_dates=trading_dates,
-            twse_holidays=twse_holidays,
+            twse_holidays=twse_info["holidays"],
+            twse_open_days=twse_info["open_days"],
         )
-    return day_info
+    return classify_trading_day(target_date, trading_dates=trading_dates)
 
 
 def _write_github_env(values: dict[str, str]):
@@ -1218,20 +1385,45 @@ def _write_github_env(values: dict[str, str]):
             f.write(f"{k}={v}\n")
 
 
-def run_preflight(skip_if_complete: bool = False) -> int:
+def _extract_target_date_arg(args: list[str]) -> str | None:
+    if "--target-date" not in args:
+        return None
+    idx = args.index("--target-date")
+    if idx + 1 >= len(args):
+        return ""
+    return args[idx + 1].strip()
+
+
+def run_preflight(skip_if_complete: bool = False, requested_target_date: str | None = None) -> int:
     """排程前置檢查：
+    - requested_target_date（若指定）須為合法 YYYYMMDD 且與目前台北目標日期一致
     - holiday / closed_weekend -> SKIP=true，exit 0（不抓取、不失敗、不覆寫既有資料）
     - unknown                  -> SKIP=true，exit 2（fail-safe，明確錯誤）
     - trading_day + complete   -> skip_if_complete=True 時 SKIP=true，exit 0
     - trading_day + needed     -> SKIP=false，exit 0
     """
-    target_date = get_trading_date()
+    computed_date = get_trading_date()
+    target_date = computed_date
+    if requested_target_date is not None and requested_target_date != "":
+        parsed_req = _parse_strict_yyyymmdd(requested_target_date)
+        if not parsed_req:
+            _write_github_env({
+                "SKIP": "true",
+                "SKIP_REASON": "invalid_target_date",
+                "RADAR_TARGET_DATE": computed_date,
+                "RADAR_DAY_STATUS": "unknown",
+            })
+            print(f"ERROR: 無效的 --target-date 參數：{requested_target_date!r}")
+            return 2
+        target_date = parsed_req
+
     day_info = resolve_day_status(target_date)
     status = day_info["status"]
     required_codes = [h["code"] for h in HOLDINGS]
 
     result = {
         "target_date": target_date,
+        "computed_date": computed_date,
         "day_status": status,
         "calendar_source": day_info["source"],
         "calendar_verified": day_info["verified"],
@@ -1303,14 +1495,23 @@ def run_preflight(skip_if_complete: bool = False) -> int:
 
 def main(argv: list[str] | None = None):
     args = list(sys.argv[1:] if argv is None else argv)
+    requested_target = _extract_target_date_arg(args)
     if "--preflight" in args:
-        rc = run_preflight(skip_if_complete="--skip-if-complete" in args)
+        rc = run_preflight(
+            skip_if_complete="--skip-if-complete" in args,
+            requested_target_date=requested_target,
+        )
         if rc != 0:
             raise SystemExit(rc)
         return
 
     print(f"[{datetime.now(TW_TZ).strftime('%Y-%m-%d %H:%M')}] 持倉籌碼雷達啟動...")
-    date = get_trading_date()
+    if requested_target is not None and requested_target != "":
+        date = _parse_strict_yyyymmdd(requested_target)
+        if not date:
+            raise RuntimeError(f"Invalid --target-date: {requested_target!r}")
+    else:
+        date = get_trading_date()
     print(f"目標日期（Asia/Taipei）：{date}")
 
     day_info = resolve_day_status(date)

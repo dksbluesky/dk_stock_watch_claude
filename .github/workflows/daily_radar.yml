@@ -7,6 +7,20 @@ on:
     - cron: '7 10 * * 1-5'  # 18:07 TW
     - cron: '7 11 * * 1-5'  # 19:07 TW
   workflow_dispatch:
+    inputs:
+      source:
+        description: 'Trigger source (manual forces rerun on trading days; cloudflare-backup skips if complete)'
+        required: false
+        default: 'manual'
+        type: choice
+        options:
+          - manual
+          - cloudflare-backup
+      target_date:
+        description: 'Optional target date in YYYYMMDD (Asia/Taipei) to revalidate'
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   group: daily-stock-radar
@@ -36,18 +50,29 @@ jobs:
         id: check
         env:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+          DISPATCH_SOURCE: ${{ inputs.source }}
+          DISPATCH_TARGET_DATE: ${{ inputs.target_date }}
         run: |
-          if [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
-            python holding_radar.py --preflight --skip-if-complete
-          else
-            python holding_radar.py --preflight
+          ARGS=("--preflight")
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "$DISPATCH_SOURCE" = "cloudflare-backup" ]; then
+            ARGS+=("--skip-if-complete")
           fi
+          if [ -n "$DISPATCH_TARGET_DATE" ]; then
+            ARGS+=("--target-date" "$DISPATCH_TARGET_DATE")
+          fi
+          python holding_radar.py "${ARGS[@]}"
 
       - name: Run Holding Radar
         if: env.SKIP != 'true'
         env:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
-        run: python holding_radar.py
+          DISPATCH_TARGET_DATE: ${{ inputs.target_date }}
+        run: |
+          if [ -n "$DISPATCH_TARGET_DATE" ]; then
+            python holding_radar.py --target-date "$DISPATCH_TARGET_DATE"
+          else
+            python holding_radar.py
+          fi
 
       - name: Run Wash Radar
         if: env.SKIP != 'true'
