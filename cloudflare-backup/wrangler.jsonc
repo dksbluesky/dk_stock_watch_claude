@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "holding-radar-cron-backup",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-29",
+  "triggers": {
+    "crons": [
+      "30 11 * * *"
+    ]
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "GITHUB_OWNER": "dksbluesky",
+    "GITHUB_REPO": "dk_stock_watch_claude",
+    "WORKFLOW_FILE": "daily_radar.yml",
+    "TARGET_BRANCH": "main",
+    "PUBLIC_JSON_URL": "https://dksbluesky.github.io/dk_stock_watch_claude/data/holding_radar.json",
+    "REQUIRED_CODES": "006208,2330,00878"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DISPATCH_COORDINATOR",
+        "class_name": "DispatchCoordinator"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "DispatchCoordinator"
+      ]
+    }
+  ]
+}

@@ -71,7 +71,7 @@ class HoldingRadarDataIntegrityTests(unittest.TestCase):
         self.assertIsNone(hr.parse_optional_int(False))
 
     def test_dec23_example_surfaces_gaps_and_does_not_drop_valid_offset_days(self):
-        history = json.loads((ROOT / "data/holding_history.json").read_text(encoding="utf-8"))
+        history = json.loads((ROOT / "tests/fixtures/holding_history_dec23_snapshot.json").read_text(encoding="utf-8"))
         # Add back the two valid records that old is_bad_total_net wrongly deleted
         # (from git commits 1077e72 / acea4fc) to verify analyze_holding preserves them.
         history["006208"].append({
@@ -536,6 +536,486 @@ class HoldingRadarDataIntegrityTests(unittest.TestCase):
         self.assertEqual(out["data_status"], "incomplete")
         self.assertEqual([d["date"] for d in out["history_5d"]], ["20261224"])
         self.assertTrue(out["history_5d"][0]["calendar_unverified"])
+
+
+class HoldingRadarScheduleAndCalendarTests(unittest.TestCase):
+    def _complete_pub(self, date="20261228", zero_holding=False):
+        def row(code, name, is_etf):
+            fn = 0 if zero_holding else -10
+            tn = 0 if zero_holding else 20
+            mb = 0 if zero_holding else 500
+            return {
+                "code": code,
+                "name": name,
+                "is_etf": is_etf,
+                "date": date,
+                "foreign_net": fn,
+                "total_net": tn,
+                "margin_balance": mb,
+                "short_balance": 0,
+                "margin_shrink": True,
+                "conc_5d": 1.0,
+                "conc_20d": 2.0,
+                "streak": 1,
+                "streak_complete": True,
+                "signals": {
+                    "foreign_flip": False,
+                    "total_positive": True,
+                    "conc5_rising": False,
+                    "conc20_positive": True,
+                    "margin_shrink": True,
+                    "price_support": True,
+                },
+                "signals_available": 6,
+                "exhaustion": 3,
+                "missing_dates_5d": [],
+                "missing_dates_20d": [],
+                "history_complete_5d": True,
+                "history_complete_20d": True,
+                "calendar_source": "official",
+                "calendar_verified": True,
+                "data_status": "complete",
+                "history_5d": [{"date": date, "foreign_net": fn, "total_net": tn, "margin_balance": mb, "missing": False}],
+            }
+        return {
+            "generated": f"{date[:4]}/{date[4:6]}/{date[6:]} 19:23",
+            "date": date,
+            "holdings": [
+                row("006208", "富邦台50", True),
+                row("2330", "台積電", False),
+                row("00878", "國泰高股息", True),
+            ],
+        }
+
+    def test_get_trading_date_respects_asia_taipei_midnight(self):
+        from datetime import datetime, timezone
+        # 2026-12-28 19:22 UTC = 2026-12-29 03:22 Asia/Taipei -> targets 20261228
+        delayed_utc = datetime(2026, 12, 28, 19, 22, tzinfo=timezone.utc)
+        self.assertEqual(hr.get_trading_date(delayed_utc), "20261228")
+        # 2026-12-28 08:37 UTC = 2026-12-28 16:37 Asia/Taipei -> targets 20261228
+        ontime_utc = datetime(2026, 12, 28, 8, 37, tzinfo=timezone.utc)
+        self.assertEqual(hr.get_trading_date(ontime_utc), "20261228")
+
+    def test_classify_trading_day_handles_normal_holiday_weekend_and_unknown(self):
+        cal_with_future = TRADING_DATES_DEC_2026 + ["20261224", "20261228", "20261229", "20261230", "20261231", "20270104"]
+        # Verified normal trading day (2026-12-28)
+        d_open = hr.classify_trading_day("20261228", trading_dates=cal_with_future)
+        self.assertEqual(d_open["status"], "trading_day")
+        self.assertTrue(d_open["verified"])
+        self.assertIn("20261228", d_open["trading_dates_up_to_date"])
+
+        # Verified holidays (2026-12-25 Constitution Day, 2027-01-01 New Year's Day)
+        for holiday in ("20261225", "20270101"):
+            d_hol = hr.classify_trading_day(holiday, trading_dates=cal_with_future)
+            self.assertEqual(d_hol["status"], "holiday")
+            self.assertTrue(d_hol["verified"])
+            self.assertEqual(d_hol["source"], "finmind_trading_date")
+
+        # Exceptional Saturday session explicitly listed in official calendar
+        d_makeup = hr.classify_trading_day("20261226", trading_dates=cal_with_future + ["20261226"])
+        self.assertEqual(d_makeup["status"], "trading_day")
+        self.assertTrue(d_makeup["verified"])
+
+        # Unknown when calendar is missing on a weekday (never silently treated as open)
+        d_missing = hr.classify_trading_day("20261228", trading_dates=None, twse_holidays=None)
+        self.assertEqual(d_missing["status"], "unknown")
+        self.assertFalse(d_missing["verified"])
+
+        # Unknown when calendar is stale (ends before target weekday)
+        d_stale = hr.classify_trading_day("20261228", trading_dates=["20261223", "20261224"], twse_holidays=None)
+        self.assertEqual(d_stale["status"], "unknown")
+        self.assertEqual(d_stale["source"], "unverified_stale")
+        self.assertFalse(d_stale["verified"])
+
+        # Unknown when FinMind list is sparse even if max date is after target weekday
+        d_sparse = hr.classify_trading_day("20261228", trading_dates=["20261224", "20270104"], twse_holidays=None)
+        self.assertEqual(d_sparse["status"], "unknown")
+        self.assertEqual(d_sparse["source"], "unverified_incomplete")
+        self.assertFalse(d_sparse["verified"])
+
+        # Conflict: 2027-02-01 marked open/last-trading in TWSE but absent from FinMind
+        d_conflict = hr.classify_trading_day(
+            "20270201",
+            trading_dates=["20270129", "20270210"],
+            twse_holidays={"20270204"},
+            twse_open_days={"20270201"},
+        )
+        self.assertEqual(d_conflict["status"], "unknown")
+        self.assertEqual(d_conflict["source"], "calendar_conflict")
+        self.assertFalse(d_conflict["verified"])
+
+        # Holiday fallback via TWSE holidaySchedule even when FinMind is unavailable
+        d_twse_hol = hr.classify_trading_day("20261225", trading_dates=None, twse_holidays={"20261225", "20270101"})
+        self.assertEqual(d_twse_hol["status"], "holiday")
+        self.assertEqual(d_twse_hol["source"], "twse_holiday_schedule")
+        self.assertTrue(d_twse_hol["verified"])
+
+    def test_fetch_twse_holidays_lowercase_ok_wrong_year_settlement_and_last_trading_day(self):
+        # Actual TWSE API returns lowercase stat="ok", explicit open 2027-02-01, and
+        # settlement-only closed rows 2027-02-02 / 2027-02-03 with empty remark column.
+        payload_2027 = {
+            "stat": "ok",
+            "data": [
+                ["2027-01-01", "中華民國開國紀念日", "依規定放假1日。"],
+                ["2027-01-04", "國曆新年開始交易日", "照常交易"],
+                ["2027-02-01", "農曆春節前最後交易日", ""],
+                ["2027-02-02", "市場無交易，僅辦理結算交割作業。", ""],
+                ["2027-02-03", "市場無交易，僅辦理結算交割作業。", ""],
+                ["2027-02-04", "農曆春節", "無交易，僅辦理結算交割。"],
+            ],
+        }
+        with patch.object(hr.requests, "get", return_value=_mock_response(payload_2027)) as mock_get:
+            info_2027 = hr.fetch_twse_holiday_schedule(2027)
+        self.assertIn("date=20270101&response=json", mock_get.call_args.args[0])
+        self.assertEqual(info_2027["source"], "twse_holiday_schedule")
+        self.assertTrue(info_2027["year_covered"])
+        self.assertIn("20270101", info_2027["holidays"])
+        self.assertIn("20270202", info_2027["holidays"])
+        self.assertIn("20270203", info_2027["holidays"])
+        self.assertIn("20270204", info_2027["holidays"])
+        self.assertNotIn("20270104", info_2027["holidays"])
+        self.assertNotIn("20270201", info_2027["holidays"])
+        self.assertIn("20270201", info_2027["open_days"])
+        self.assertIn("20270104", info_2027["open_days"])
+
+        # Both 2027-02-02 and 2027-02-03 classify as verified holiday even when FinMind is unavailable
+        for d_closed in ("20270202", "20270203", "20270101"):
+            cls = hr.classify_trading_day(
+                d_closed,
+                trading_dates=None,
+                twse_holidays=info_2027["holidays"],
+                twse_open_days=info_2027["open_days"],
+            )
+            self.assertEqual(cls["status"], "holiday")
+            self.assertTrue(cls["verified"])
+
+        # 2027-02-01 remains open/trading_day, never misclassified as holiday
+        cls_open = hr.classify_trading_day(
+            "20270201",
+            trading_dates=None,
+            twse_holidays=info_2027["holidays"],
+            twse_open_days=info_2027["open_days"],
+        )
+        self.assertEqual(cls_open["status"], "trading_day")
+        self.assertTrue(cls_open["verified"])
+
+        # Wrong-year boundary: requesting 2026 (e.g. 2026-12-31) when TWSE returns only 2027 rows fails safe
+        with patch.object(hr.requests, "get", return_value=_mock_response(payload_2027)) as mock_get_2026:
+            wrong = hr.fetch_twse_holiday_schedule(2026)
+        self.assertIn("date=20260101&response=json", mock_get_2026.call_args.args[0])
+        self.assertEqual(wrong["source"], "wrong_year")
+        self.assertFalse(wrong["year_covered"])
+        self.assertIsNone(wrong["holidays"])
+        cls_boundary = hr.classify_trading_day(
+            "20261231",
+            trading_dates=None,
+            twse_holidays=wrong["holidays"],
+            twse_open_days=wrong["open_days"],
+        )
+        self.assertEqual(cls_boundary["status"], "unknown")
+        self.assertFalse(cls_boundary["verified"])
+
+    def test_is_publication_complete_for_date_and_preserves_genuine_zeros(self):
+        codes = ["006208", "2330", "00878"]
+        ok, reason = hr.is_publication_complete_for_date(self._complete_pub("20261228", zero_holding=True), "20261228", codes)
+        self.assertTrue(ok)
+        self.assertEqual(reason, "complete")
+
+        # Stale date
+        ok_stale, r_stale = hr.is_publication_complete_for_date(self._complete_pub("20261224"), "20261228", codes)
+        self.assertFalse(ok_stale)
+        self.assertTrue(r_stale.startswith("stale_date:"))
+
+        # Missing ticker
+        partial = self._complete_pub("20261228")
+        partial["holdings"] = [h for h in partial["holdings"] if h["code"] != "00878"]
+        ok_part, r_part = hr.is_publication_complete_for_date(partial, "20261228", codes)
+        self.assertFalse(ok_part)
+        self.assertEqual(r_part, "missing_tickers:00878")
+
+        # Incomplete data_status
+        inc = self._complete_pub("20261228")
+        inc["holdings"][1]["data_status"] = "incomplete"
+        ok_inc, r_inc = hr.is_publication_complete_for_date(inc, "20261228", codes)
+        self.assertFalse(ok_inc)
+        self.assertIn("ticker_incomplete:2330", r_inc)
+
+    def test_preflight_backup_overlap_skips_if_complete_and_manual_force_runs_same_date(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = Path(tmp) / "holding_radar.json"
+            out_path.write_text(json.dumps(self._complete_pub("20261228"), ensure_ascii=False), encoding="utf-8")
+            env_backup = Path(tmp) / "env_backup"
+            env_manual = Path(tmp) / "env_manual"
+
+            with patch.object(hr, "OUTPUT_FILE", str(out_path)), \
+                 patch.object(hr, "get_trading_date", return_value="20261228"), \
+                 patch.object(hr, "resolve_day_status", return_value={
+                     "date": "20261228", "status": "trading_day", "source": "finmind_trading_date",
+                     "reason": "Listed", "verified": True, "trading_dates_up_to_date": ["20261228"],
+                 }):
+                with patch.dict("os.environ", {"GITHUB_ENV": str(env_backup)}, clear=False):
+                    rc_backup = hr.run_preflight(skip_if_complete=True, requested_target_date="20261228")
+                self.assertEqual(rc_backup, 0)
+                self.assertIn("SKIP=true", env_backup.read_text(encoding="utf-8"))
+                self.assertIn("SKIP_REASON=already_complete", env_backup.read_text(encoding="utf-8"))
+
+                with patch.dict("os.environ", {"GITHUB_ENV": str(env_manual)}, clear=False):
+                    rc_manual = hr.run_preflight(skip_if_complete=False, requested_target_date="20261228")
+                self.assertEqual(rc_manual, 0)
+                self.assertIn("SKIP=false", env_manual.read_text(encoding="utf-8"))
+
+    def test_rejects_stale_and_future_target_dates_and_blocks_overwriting_newer_publication(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = Path(tmp) / "holding_radar.json"
+            sentinel_29 = json.dumps(self._complete_pub("20261229"), ensure_ascii=False, indent=2)
+            out_path.write_text(sentinel_29, encoding="utf-8")
+
+            # Exact M repro: existing complete 20261229, requested 20261228, computed 20261229
+            # MUST reject for both backup/scheduled AND manual force (never rc=0 SKIP=false)
+            for skip_flag in (True, False):
+                env_f = Path(tmp) / f"env_older_{skip_flag}"
+                with patch.object(hr, "OUTPUT_FILE", str(out_path)), \
+                     patch.object(hr, "get_trading_date", return_value="20261229"), \
+                     patch.dict("os.environ", {"GITHUB_ENV": str(env_f)}, clear=False):
+                    rc = hr.run_preflight(skip_if_complete=skip_flag, requested_target_date="20261228")
+                self.assertEqual(rc, 2)
+                env_txt = env_f.read_text(encoding="utf-8")
+                self.assertIn("SKIP=true", env_txt)
+                self.assertIn("SKIP_REASON=older_than_published", env_txt)
+
+                with patch.object(hr, "OUTPUT_FILE", str(out_path)), \
+                     patch.object(hr, "get_trading_date", return_value="20261229"):
+                    with self.assertRaises(RuntimeError):
+                        hr.main(["--target-date", "20261228"] + (["--skip-if-complete"] if skip_flag else []))
+                self.assertEqual(out_path.read_text(encoding="utf-8"), sentinel_29)
+
+            # Future date rejected (requested 20261230 when computed 20261229)
+            env_future = Path(tmp) / "env_future"
+            with patch.object(hr, "OUTPUT_FILE", str(out_path)), \
+                 patch.object(hr, "get_trading_date", return_value="20261229"), \
+                 patch.dict("os.environ", {"GITHUB_ENV": str(env_future)}, clear=False):
+                rc_f = hr.run_preflight(skip_if_complete=True, requested_target_date="20261230")
+            self.assertEqual(rc_f, 2)
+            self.assertIn("SKIP_REASON=future_target_date", env_future.read_text(encoding="utf-8"))
+
+            # Stale backup date rejected even when existing file is still 20261228
+            out_path.write_text(json.dumps(self._complete_pub("20261228"), ensure_ascii=False), encoding="utf-8")
+            env_stale = Path(tmp) / "env_stale"
+            with patch.object(hr, "OUTPUT_FILE", str(out_path)), \
+                 patch.object(hr, "get_trading_date", return_value="20261229"), \
+                 patch.dict("os.environ", {"GITHUB_ENV": str(env_stale)}, clear=False):
+                rc_s = hr.run_preflight(skip_if_complete=True, requested_target_date="20261228")
+            self.assertEqual(rc_s, 2)
+            self.assertIn("SKIP_REASON=stale_target_date", env_stale.read_text(encoding="utf-8"))
+
+    def test_pre_push_publish_safety_and_workflow_checks_out_latest_branch_tip(self):
+        import tempfile
+        # Workflow MUST checkout latest branch tip (ref: ${{ github.ref_name }}), not stale queued github.sha,
+        # and run --check-publish-safety before commit/push.
+        wf_text = (ROOT / ".github/workflows/daily_radar.yml").read_text(encoding="utf-8")
+        self.assertIn("ref: ${{ github.ref_name }}", wf_text)
+        self.assertIn("--check-publish-safety", wf_text)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # Stale queued run produced 20261228, but origin/main already published complete 20261229 -> reject!
+            env_older = Path(tmp) / "env_push_older"
+            with patch.object(hr, "get_trading_date", return_value="20261229"), \
+                 patch.dict("os.environ", {"GITHUB_ENV": str(env_older)}, clear=False):
+                rc_older = hr.check_publish_safety(
+                    remote_data=self._complete_pub("20261229"),
+                    local_data=self._complete_pub("20261228"),
+                    skip_if_complete=True,
+                )
+            self.assertEqual(rc_older, 2)
+            self.assertIn("SKIP=true", env_older.read_text(encoding="utf-8"))
+
+            # Primary finished and published complete 20261229 while queued backup ran -> skip push cleanly!
+            env_dup = Path(tmp) / "env_push_dup"
+            with patch.object(hr, "get_trading_date", return_value="20261229"), \
+                 patch.dict("os.environ", {"GITHUB_ENV": str(env_dup)}, clear=False):
+                rc_dup = hr.check_publish_safety(
+                    remote_data=self._complete_pub("20261229"),
+                    local_data=self._complete_pub("20261229"),
+                    skip_if_complete=True,
+                )
+            self.assertEqual(rc_dup, 0)
+            self.assertIn("SKIP=true", env_dup.read_text(encoding="utf-8"))
+            self.assertIn("SKIP_REASON=already_complete", env_dup.read_text(encoding="utf-8"))
+
+    def test_check_publish_safety_fails_closed_on_remote_read_or_malformed_json(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            valid_local = self._complete_pub("20261229")
+
+            # Exact M/S repro: git show origin/main:data/holding_radar.json returns rc=128, empty stdout
+            cases = [
+                ("rc128", subprocess.CompletedProcess(["git"], 128, stdout="", stderr="fatal"), "remote_read_failed"),
+                ("empty", subprocess.CompletedProcess(["git"], 0, stdout="   \n", stderr=""), "remote_read_failed"),
+                ("malformed", subprocess.CompletedProcess(["git"], 0, stdout="{bad json", stderr=""), "remote_json_invalid"),
+                ("non_dict", subprocess.CompletedProcess(["git"], 0, stdout="[]", stderr=""), "remote_json_invalid"),
+            ]
+            for label, proc_result, expected_reason in cases:
+                env_f = Path(tmp) / f"env_{label}"
+                with patch.object(hr, "get_trading_date", return_value="20261229"), \
+                     patch.object(hr.subprocess, "run", return_value=proc_result), \
+                     patch.dict("os.environ", {"GITHUB_ENV": str(env_f)}, clear=False):
+                    rc = hr.check_publish_safety(
+                        remote_ref="origin/main",
+                        local_data=valid_local,
+                        skip_if_complete=True,
+                    )
+                self.assertEqual(rc, 2, f"Expected fail-closed rc=2 for {label}")
+                env_txt = env_f.read_text(encoding="utf-8")
+                self.assertIn("SKIP=true", env_txt)
+                self.assertIn(f"SKIP_REASON={expected_reason}", env_txt)
+
+    def test_competing_publish_between_check_and_push_aborts_non_fast_forward(self):
+        import os
+        import subprocess
+        import tempfile
+        wf_text = (ROOT / ".github/workflows/daily_radar.yml").read_text(encoding="utf-8")
+        self.assertNotIn("git pull --rebase", wf_text)
+        self.assertIn("CHECKED_REMOTE_SHA", wf_text)
+        self.assertIn('git push origin "HEAD:${{ github.ref_name }}"', wf_text)
+
+        def git(cwd, *args):
+            return subprocess.run(
+                ["git", *args],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            origin = tmp_path / "origin.git"
+            worker = tmp_path / "worker"
+            competitor = tmp_path / "competitor"
+
+            self.assertEqual(git(tmp_path, "init", "--bare", str(origin)).returncode, 0)
+            self.assertEqual(git(tmp_path, "clone", str(origin), str(worker)).returncode, 0)
+            git(worker, "checkout", "-b", "main")
+            git(worker, "config", "user.name", "test")
+            git(worker, "config", "user.email", "test@example.com")
+            (worker / "data").mkdir(parents=True, exist_ok=True)
+            (worker / "data/holding_radar.json").write_text(
+                json.dumps(self._complete_pub("20261228"), ensure_ascii=False), encoding="utf-8"
+            )
+            git(worker, "add", "data/holding_radar.json")
+            self.assertEqual(git(worker, "commit", "-m", "T1 20261228").returncode, 0)
+            self.assertEqual(git(worker, "push", "-u", "origin", "main").returncode, 0)
+
+            self.assertEqual(git(tmp_path, "clone", "-b", "main", str(origin), str(competitor)).returncode, 0)
+            git(competitor, "config", "user.name", "comp")
+            git(competitor, "config", "user.email", "comp@example.com")
+
+            # Worker produces local 20261229, fetches origin/main, pins CHECKED_SHA=T1, and passes safety check
+            (worker / "data/holding_radar.json").write_text(
+                json.dumps(self._complete_pub("20261229"), ensure_ascii=False), encoding="utf-8"
+            )
+            self.assertEqual(git(worker, "fetch", "origin", "main").returncode, 0)
+            checked_sha = git(worker, "rev-parse", "origin/main").stdout.strip()
+
+            prev_cwd = os.getcwd()
+            try:
+                os.chdir(worker)
+                with patch.object(hr, "get_trading_date", return_value="20261229"):
+                    rc = hr.check_publish_safety(remote_ref=checked_sha, skip_if_complete=True)
+                self.assertEqual(rc, 0)
+            finally:
+                os.chdir(prev_cwd)
+
+            # Competing publish advances origin/main from T1 -> T2 AFTER worker's check and BEFORE worker's push
+            (competitor / "data/holding_radar.json").write_text(
+                json.dumps(self._complete_pub("20261229"), ensure_ascii=False), encoding="utf-8"
+            )
+            git(competitor, "add", "data/holding_radar.json")
+            self.assertEqual(git(competitor, "commit", "-m", "T2 competing publish").returncode, 0)
+            self.assertEqual(git(competitor, "push", "origin", "main").returncode, 0)
+            t2_sha = git(origin, "rev-parse", "refs/heads/main").stdout.strip()
+
+            # Worker commits and attempts ordinary non-force push from exact checked tip (no git pull --rebase)
+            git(worker, "add", "data/holding_radar.json")
+            self.assertEqual(git(worker, "commit", "-m", "worker update").returncode, 0)
+            if git(worker, "merge-base", "--is-ancestor", checked_sha, "HEAD").returncode != 0:
+                self.assertEqual(git(worker, "rebase", checked_sha).returncode, 0)
+            push_res = git(worker, "push", "origin", "HEAD:main")
+            self.assertNotEqual(push_res.returncode, 0)
+            # Competing T2 tip on origin/main remains untouched
+            self.assertEqual(git(origin, "rev-parse", "refs/heads/main").stdout.strip(), t2_sha)
+
+    def test_source_fetchers_reject_mismatched_trading_date(self):
+        # T86 payload with wrong date must be rejected
+        t86_wrong = {"stat": "OK", "date": "20261228", "data": [["2330"] + ["0"] * 18]}
+        with patch.object(hr.requests, "get", return_value=_mock_response(t86_wrong)):
+            self.assertEqual(hr.fetch_institutional("2330", "20261229"), {})
+
+        # MI_MARGN payload with wrong date must be rejected
+        margn_wrong = {"stat": "OK", "date": "20261228", "data": [["2330"] + ["100"] * 12]}
+        with patch.object(hr.requests, "get", return_value=_mock_response(margn_wrong)):
+            self.assertEqual(hr.fetch_margin("2330", "20261229"), {})
+
+        # FinMind institutional payload with mismatched record date must be rejected
+        fm_wrong = {
+            "status": 200,
+            "data": [
+                {"date": "2026-12-28", "name": "Foreign_Investor", "buy": 1000, "sell": 0},
+                {"date": "2026-12-28", "name": "Foreign_Dealer_Self", "buy": 0, "sell": 0},
+                {"date": "2026-12-28", "name": "Investment_Trust", "buy": 0, "sell": 0},
+                {"date": "2026-12-28", "name": "Dealer_self", "buy": 0, "sell": 0},
+                {"date": "2026-12-28", "name": "Dealer_Hedging", "buy": 0, "sell": 0},
+            ],
+        }
+        with patch.object(hr.requests, "get", return_value=_mock_response(fm_wrong)):
+            self.assertEqual(hr.fetch_institutional_finmind("2330", "20261229"), {})
+
+    def test_main_and_preflight_preserve_prior_json_on_holiday_and_unknown(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = Path(tmp) / "holding_radar.json"
+            hist_path = Path(tmp) / "holding_history.json"
+            sentinel = json.dumps(self._complete_pub("20261224"), ensure_ascii=False, indent=2)
+            out_path.write_text(sentinel, encoding="utf-8")
+            hist_path.write_text("{}", encoding="utf-8")
+
+            env_file = Path(tmp) / "github_env"
+            with patch.object(hr, "OUTPUT_FILE", str(out_path)), \
+                 patch.object(hr, "HISTORY_FILE", str(hist_path)), \
+                 patch.object(hr, "get_trading_date", return_value="20261225"), \
+                 patch.object(hr, "resolve_day_status", return_value={
+                     "date": "20261225", "status": "holiday", "source": "finmind_trading_date",
+                     "reason": "Market holiday", "verified": True, "trading_dates_up_to_date": ["20261224"],
+                 }), \
+                 patch.dict("os.environ", {"GITHUB_ENV": str(env_file)}, clear=False):
+                rc = hr.run_preflight(skip_if_complete=True)
+                self.assertEqual(rc, 0)
+                self.assertIn("SKIP=true", env_file.read_text(encoding="utf-8"))
+                self.assertIn("SKIP_REASON=holiday", env_file.read_text(encoding="utf-8"))
+                # Calling main() directly on a holiday also exits cleanly without touching JSON
+                hr.main([])
+                self.assertEqual(out_path.read_text(encoding="utf-8"), sentinel)
+
+            # Unknown calendar fails safe (preflight exit 2, main raises RuntimeError) and preserves JSON
+            env_file2 = Path(tmp) / "github_env2"
+            with patch.object(hr, "OUTPUT_FILE", str(out_path)), \
+                 patch.object(hr, "HISTORY_FILE", str(hist_path)), \
+                 patch.object(hr, "get_trading_date", return_value="20261228"), \
+                 patch.object(hr, "resolve_day_status", return_value={
+                     "date": "20261228", "status": "unknown", "source": "unverified",
+                     "reason": "Calendar unavailable", "verified": False, "trading_dates_up_to_date": [],
+                 }), \
+                 patch.dict("os.environ", {"GITHUB_ENV": str(env_file2)}, clear=False):
+                rc2 = hr.run_preflight(skip_if_complete=True)
+                self.assertEqual(rc2, 2)
+                self.assertIn("SKIP=true", env_file2.read_text(encoding="utf-8"))
+                self.assertIn("SKIP_REASON=calendar_unknown", env_file2.read_text(encoding="utf-8"))
+                with self.assertRaises(RuntimeError):
+                    hr.main([])
+                self.assertEqual(out_path.read_text(encoding="utf-8"), sentinel)
 
 
 if __name__ == "__main__":
