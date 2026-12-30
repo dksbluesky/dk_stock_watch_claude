@@ -1,0 +1,22 @@
+name: Deploy Holding Radar Cloudflare backup (one-time)
+on:
+  push:
+    branches: ['m/holding-radar-cf-deploy']
+    paths: ['.github/workflows/holding_radar_cf_deploy.yml']
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ad4c12d4c16945608d8d2736f86099b56a8be041
+          persist-credentials: false
+      - name: Deploy approved Cloudflare backup
+        working-directory: cloudflare-backup
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.HOLDING_RADAR_CF_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 1fb5bf76dfe73c7720b07b3720414750
+        run: npx --yes wrangler@4 deploy --config wrangler.jsonc
