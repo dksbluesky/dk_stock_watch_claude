@@ -37,6 +37,8 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -66,13 +68,17 @@ jobs:
         if: env.SKIP != 'true'
         env:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+          DISPATCH_SOURCE: ${{ inputs.source }}
           DISPATCH_TARGET_DATE: ${{ inputs.target_date }}
         run: |
-          if [ -n "$DISPATCH_TARGET_DATE" ]; then
-            python holding_radar.py --target-date "$DISPATCH_TARGET_DATE"
-          else
-            python holding_radar.py
+          ARGS=()
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "$DISPATCH_SOURCE" = "cloudflare-backup" ]; then
+            ARGS+=("--skip-if-complete")
           fi
+          if [ -n "$DISPATCH_TARGET_DATE" ]; then
+            ARGS+=("--target-date" "$DISPATCH_TARGET_DATE")
+          fi
+          python holding_radar.py "${ARGS[@]}"
 
       - name: Run Wash Radar
         if: env.SKIP != 'true'
@@ -90,6 +96,18 @@ jobs:
           [ -f revenue.json ] && mv revenue.json data/revenue.json || echo "revenue.json not found"
           ls -la data/
 
+      - name: Recheck remote publication before commit and push
+        if: env.SKIP != 'true'
+        env:
+          DISPATCH_SOURCE: ${{ inputs.source }}
+        run: |
+          git fetch origin "${{ github.ref_name }}"
+          ARGS=("--check-publish-safety" "--remote-ref" "origin/${{ github.ref_name }}")
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "$DISPATCH_SOURCE" = "cloudflare-backup" ]; then
+            ARGS+=("--skip-if-complete")
+          fi
+          python holding_radar.py "${ARGS[@]}"
+
       - name: Commit updated JSON files
         if: env.SKIP != 'true'
         run: |
@@ -97,5 +115,8 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/
           git status
-          git diff --staged --quiet || git commit -m "Auto update: $(date '+%Y-%m-%d %H:%M') CST"
-          git push
+          if ! git diff --staged --quiet; then
+            git commit -m "Auto update: $(date '+%Y-%m-%d %H:%M') CST"
+            git pull --rebase origin "${{ github.ref_name }}"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi

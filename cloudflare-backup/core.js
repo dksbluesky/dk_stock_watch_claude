@@ -33,9 +33,11 @@ const TWSE_OPEN_DAY_REMARK_KEYWORDS = [
   "照常交易",
   "正常交易",
 ];
-const TWSE_CLOSED_REMARK_KEYWORDS = [
-  "休市",
+const TWSE_CLOSED_KEYWORDS = [
   "無交易",
+  "市場無交易",
+  "僅辦理結算交割",
+  "休市",
   "停止交易",
   "放假",
   "補假",
@@ -43,8 +45,6 @@ const TWSE_CLOSED_REMARK_KEYWORDS = [
   "彈性放假",
   "例假日",
   "逢星期",
-];
-const TWSE_CLOSED_NAME_KEYWORDS = [
   "紀念日",
   "春節",
   "除夕",
@@ -59,11 +59,7 @@ const TWSE_CLOSED_NAME_KEYWORDS = [
   "光復節",
   "兒童節",
   "民族掃墓節",
-  "補假",
-  "調整放假",
-  "休市",
   "颱風",
-  "停止交易",
 ];
 
 function logEvent(level, event, details = {}) {
@@ -297,8 +293,8 @@ export function parseTwseHolidaySchedule(payload, requestedYear) {
     }
 
     const isExplicitClosed =
-      TWSE_CLOSED_REMARK_KEYWORDS.some((kw) => remark.includes(kw)) ||
-      TWSE_CLOSED_NAME_KEYWORDS.some((kw) => name.includes(kw));
+      TWSE_CLOSED_KEYWORDS.some((kw) => name.includes(kw)) ||
+      TWSE_CLOSED_KEYWORDS.some((kw) => remark.includes(kw));
     if (isExplicitClosed) {
       holidays.add(dateStr);
     }
@@ -579,7 +575,7 @@ async function fetchTradingDates(targetDate, env, fetchImpl) {
 }
 
 async function fetchTwseHolidaySchedule(year, fetchImpl) {
-  const url = `https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?response=json&queryYear=${year}`;
+  const url = `https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date=${year}0101&response=json`;
   const resp = await fetchImpl(url, { headers: { "User-Agent": USER_AGENT } });
   if (!resp.ok) {
     return { holidays: null, openDays: null, source: "unavailable", yearCovered: false };

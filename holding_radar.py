@@ -8,6 +8,7 @@ import requests
 import urllib3
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -164,9 +165,11 @@ TWSE_OPEN_DAY_REMARK_KEYWORDS = (
     "照常交易",
     "正常交易",
 )
-TWSE_CLOSED_REMARK_KEYWORDS = (
-    "休市",
+TWSE_CLOSED_KEYWORDS = (
     "無交易",
+    "市場無交易",
+    "僅辦理結算交割",
+    "休市",
     "停止交易",
     "放假",
     "補假",
@@ -174,8 +177,6 @@ TWSE_CLOSED_REMARK_KEYWORDS = (
     "彈性放假",
     "例假日",
     "逢星期",
-)
-TWSE_CLOSED_NAME_KEYWORDS = (
     "紀念日",
     "春節",
     "除夕",
@@ -190,11 +191,7 @@ TWSE_CLOSED_NAME_KEYWORDS = (
     "光復節",
     "兒童節",
     "民族掃墓節",
-    "補假",
-    "調整放假",
-    "休市",
     "颱風",
-    "停止交易",
 )
 
 
@@ -212,8 +209,9 @@ def _parse_strict_yyyymmdd(raw: str) -> str | None:
 def parse_twse_holiday_schedule(payload: dict | None, requested_year: int) -> dict:
     """解析 TWSE holidaySchedule JSON：
     - stat 大小寫不敏感（實際 API 回傳小寫 'ok'）
-    - 驗證回傳資料是否確實涵蓋 requested_year（實際 API 曾於請求 2026 時回傳 queryYear=2027）
-    - 明確區分『開始交易 / 最後交易日 / 照常交易』與真正的休市日，避免誤判 2027-02-01 等交易日
+    - 驗證回傳資料是否確實涵蓋 requested_year（若回傳錯誤年度則明確拒絕並回傳 source='wrong_year'）
+    - 先比對明確開市/最後交易日（如 2027-02-01 農曆春節前最後交易日），再於名稱與備註同時比對休市/無交易關鍵字
+      （涵蓋如 ['2027-02-02', '市場無交易，僅辦理結算交割作業。', ''] 等名稱欄標示無交易、備註為空之列）
     """
     if not isinstance(payload, dict):
         return {"holidays": None, "open_days": None, "source": "unavailable", "year_covered": False}
@@ -248,8 +246,8 @@ def parse_twse_holiday_schedule(payload: dict | None, requested_year: int) -> di
             continue
 
         is_explicit_closed = (
-            any(kw in remark for kw in TWSE_CLOSED_REMARK_KEYWORDS)
-            or any(kw in name for kw in TWSE_CLOSED_NAME_KEYWORDS)
+            any(kw in name for kw in TWSE_CLOSED_KEYWORDS)
+            or any(kw in remark for kw in TWSE_CLOSED_KEYWORDS)
         )
         if is_explicit_closed:
             holidays.add(date_str)
@@ -278,8 +276,9 @@ def fetch_twse_holidays(year: int) -> tuple[set[str] | None, str]:
 
 
 def fetch_twse_holiday_schedule(year: int) -> dict:
-    """從 TWSE 官方休市行事曆取得指定西元年之休市日與明確開市/最後交易日清單。"""
-    url = f"https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?response=json&queryYear={year}"
+    """從 TWSE 官方休市行事曆取得指定西元年之休市日與明確開市/最後交易日清單。
+    使用 TWSE RWD 官方參數 date=YYYY0101，並仍於解析時嚴格驗證年度覆蓋。"""
+    url = f"https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date={year}0101&response=json"
     try:
         r = requests.get(url, headers=HEADERS, timeout=20, verify=False)
         if r.status_code != 200:
@@ -526,7 +525,11 @@ def fetch_institutional(code: str, date: str) -> dict:
         if r.status_code != 200:
             return {}
         data = r.json()
-        if data.get("stat") != "OK":
+        if str(data.get("stat", "")).strip().upper() != "OK":
+            return {}
+        resp_date = _parse_strict_yyyymmdd(data.get("date")) if data.get("date") else None
+        if resp_date is not None and resp_date != date:
+            print(f"  T86 回傳日期不符：requested={date}, actual={resp_date}")
             return {}
         for row in data.get("data", []):
             if len(row) < 19:
@@ -646,7 +649,15 @@ def fetch_institutional_finmind(code: str, date: str) -> dict:
         data = r.json()
         if data.get("status") != 200 or not data.get("data"):
             return {}
-        return _aggregate_finmind_inst_records(data["data"], inst_date=date)
+        records = data["data"]
+        matched = []
+        for rec in records:
+            rec_date = _parse_strict_yyyymmdd(rec.get("date")) if isinstance(rec, dict) and rec.get("date") else None
+            if rec_date != date:
+                print(f"  FinMind 三大法人回傳日期不符：requested={date}, actual={rec_date}")
+                return {}
+            matched.append(rec)
+        return _aggregate_finmind_inst_records(matched, inst_date=date)
     except Exception as e:
         print(f"  FinMind 當日三大法人抓取失敗: {e}")
         return {}
@@ -756,7 +767,11 @@ def fetch_margin(code: str, date: str) -> dict:
         if r.status_code != 200:
             return {}
         data = r.json()
-        if data.get("stat") != "OK":
+        if str(data.get("stat", "")).strip().upper() != "OK":
+            return {}
+        resp_date = _parse_strict_yyyymmdd(data.get("date")) if data.get("date") else None
+        if resp_date is not None and resp_date != date:
+            print(f"  MI_MARGN 回傳日期不符：requested={date}, actual={resp_date}")
             return {}
         all_rows = []
         for tbl in data.get("tables", []):
@@ -1385,24 +1400,152 @@ def _write_github_env(values: dict[str, str]):
             f.write(f"{k}={v}\n")
 
 
-def _extract_target_date_arg(args: list[str]) -> str | None:
-    if "--target-date" not in args:
+def _extract_arg_value(args: list[str], flag: str) -> str | None:
+    if flag not in args:
         return None
-    idx = args.index("--target-date")
+    idx = args.index(flag)
     if idx + 1 >= len(args):
         return ""
     return args[idx + 1].strip()
 
 
+def _extract_target_date_arg(args: list[str]) -> str | None:
+    return _extract_arg_value(args, "--target-date")
+
+
+def _read_json_file(path: str) -> dict | None:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def validate_target_date_policy(
+    target_date: str | None,
+    computed_date: str,
+    existing_data: dict | None,
+    required_codes: list[str],
+    allow_manual_rerun: bool = False,
+) -> tuple[str, str]:
+    """驗證目標日期與發佈單調性原則：
+    - 無效或未來日期 (> computed_date) -> ('reject', ...)
+    - 若既有發佈檔為已驗證完整資料且 target_date < existing_date -> ('reject', ...)
+      （任何排程、備援或手動重跑皆不得以舊日期覆寫較新的已驗證完整發佈）
+    - target_date < computed_date -> ('reject', ...)
+      （備援/排程拒絕過期目標日期；手動重跑僅允許重跑當日同日期）
+    - 若既有發佈檔對 target_date 已驗證完整：
+        - allow_manual_rerun=False -> ('skip', 'already_complete')
+        - allow_manual_rerun=True  -> ('run', 'manual_force_same_date')
+    - 其餘 -> ('run', 'needs_update')
+    """
+    parsed_target = _parse_strict_yyyymmdd(target_date) if target_date else None
+    if not parsed_target:
+        return "reject", "invalid_target_date"
+
+    if parsed_target > computed_date:
+        return "reject", f"future_target_date:{parsed_target}>{computed_date}"
+
+    existing_date = None
+    existing_complete = False
+    if isinstance(existing_data, dict):
+        existing_date = _parse_strict_yyyymmdd(existing_data.get("date"))
+        if existing_date:
+            existing_complete, _ = is_publication_complete_for_date(
+                existing_data, existing_date, required_codes
+            )
+
+    if existing_complete and existing_date and parsed_target < existing_date:
+        return "reject", f"older_than_published:{parsed_target}<{existing_date}"
+
+    if parsed_target < computed_date:
+        if allow_manual_rerun:
+            return "reject", f"manual_rerun_must_match_current_date:{parsed_target}!={computed_date}"
+        return "reject", f"stale_target_date:{parsed_target}<{computed_date}"
+
+    if existing_complete and existing_date == parsed_target:
+        if allow_manual_rerun:
+            return "run", "manual_force_same_date"
+        return "skip", "already_complete"
+
+    return "run", "needs_update"
+
+
+def check_publish_safety(
+    remote_ref: str | None = None,
+    remote_data: dict | None = None,
+    local_data: dict | None = None,
+    skip_if_complete: bool = False,
+) -> int:
+    """在 git commit/push 前再次比對遠端最新分支（如 origin/main）與本地產出：
+    - 絕不以舊日期覆寫遠端已驗證較新完整發佈（SKIP=true, exit 2）
+    - 若排程/備援執行期間遠端已發佈同日完整資料，安全略過 push（SKIP=true, exit 0）
+    - 本地產出本身須通過完整度驗證，否則拒絕發佈（SKIP=true, exit 2）
+    """
+    required_codes = [h["code"] for h in HOLDINGS]
+    computed_date = get_trading_date()
+
+    if local_data is None:
+        local_data = _read_json_file(OUTPUT_FILE)
+    local_date = _parse_strict_yyyymmdd(local_data.get("date")) if isinstance(local_data, dict) else None
+    local_complete, local_reason = (
+        is_publication_complete_for_date(local_data, local_date, required_codes)
+        if local_date
+        else (False, "invalid_local_output")
+    )
+    if not local_complete or not local_date:
+        _write_github_env({"SKIP": "true", "SKIP_REASON": "local_output_incomplete"})
+        print(f"ERROR (publish_safety): 本地 {OUTPUT_FILE} 未通過完整度檢查（{local_reason}），中止發佈。")
+        return 2
+
+    if remote_data is None and remote_ref:
+        try:
+            proc = subprocess.run(
+                ["git", "show", f"{remote_ref}:{OUTPUT_FILE}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                parsed_remote = json.loads(proc.stdout)
+                if isinstance(parsed_remote, dict):
+                    remote_data = parsed_remote
+        except Exception as e:
+            print(f"  無法讀取遠端 {remote_ref}:{OUTPUT_FILE}（{e}），改以單調性檢查繼續。")
+
+    decision, reason = validate_target_date_policy(
+        local_date,
+        computed_date,
+        remote_data,
+        required_codes,
+        allow_manual_rerun=not skip_if_complete,
+    )
+    if decision == "reject":
+        _write_github_env({"SKIP": "true", "SKIP_REASON": reason.split(":")[0]})
+        print(f"ERROR (publish_safety): 拒絕覆寫遠端發佈（{reason}）。")
+        return 2
+    if decision == "skip":
+        _write_github_env({"SKIP": "true", "SKIP_REASON": reason})
+        print(f"SKIP (publish_safety): 遠端已存在 {local_date} 完整驗證資料（{reason}），略過重複推送。")
+        return 0
+
+    print(f"PUBLISH_SAFETY OK: local_date={local_date}, decision={decision} ({reason})")
+    return 0
+
+
 def run_preflight(skip_if_complete: bool = False, requested_target_date: str | None = None) -> int:
     """排程前置檢查：
-    - requested_target_date（若指定）須為合法 YYYYMMDD 且與目前台北目標日期一致
+    - 嚴格檢查目標日期（拒絕無效、未來、過期、或早於既有已驗證完整發佈之日期）
     - holiday / closed_weekend -> SKIP=true，exit 0（不抓取、不失敗、不覆寫既有資料）
     - unknown                  -> SKIP=true，exit 2（fail-safe，明確錯誤）
-    - trading_day + complete   -> skip_if_complete=True 時 SKIP=true，exit 0
+    - trading_day + complete   -> skip_if_complete=True 時 SKIP=true，exit 0；手動重跑同日 SKIP=false
     - trading_day + needed     -> SKIP=false，exit 0
     """
     computed_date = get_trading_date()
+    required_codes = [h["code"] for h in HOLDINGS]
+    existing_data = _read_json_file(OUTPUT_FILE)
+
     target_date = computed_date
     if requested_target_date is not None and requested_target_date != "":
         parsed_req = _parse_strict_yyyymmdd(requested_target_date)
@@ -1417,9 +1560,27 @@ def run_preflight(skip_if_complete: bool = False, requested_target_date: str | N
             return 2
         target_date = parsed_req
 
+    policy_decision, policy_reason = validate_target_date_policy(
+        target_date,
+        computed_date,
+        existing_data,
+        required_codes,
+        allow_manual_rerun=not skip_if_complete,
+    )
+    if policy_decision == "reject":
+        skip_reason = policy_reason.split(":")[0]
+        _write_github_env({
+            "SKIP": "true",
+            "SKIP_REASON": skip_reason,
+            "RADAR_TARGET_DATE": target_date,
+            "RADAR_DAY_STATUS": "rejected",
+        })
+        print(f"PREFLIGHT {json.dumps({'target_date': target_date, 'computed_date': computed_date, 'skip': True, 'skip_reason': skip_reason, 'reason': policy_reason}, ensure_ascii=False)}")
+        print(f"ERROR: 拒絕執行（{policy_reason}），保留既有確認資料。")
+        return 2
+
     day_info = resolve_day_status(target_date)
     status = day_info["status"]
-    required_codes = [h["code"] for h in HOLDINGS]
 
     result = {
         "target_date": target_date,
@@ -1458,31 +1619,21 @@ def run_preflight(skip_if_complete: bool = False, requested_target_date: str | N
         print(f"ERROR: 無法驗證交易日曆（{target_date}, source={day_info['source']}）：{day_info['reason']}。保留上一筆確認資料。")
         return 2
 
-    if skip_if_complete:
-        try:
-            with open(OUTPUT_FILE, "r", encoding="utf-8") as f:
-                existing_data = json.load(f)
-        except Exception as e:
-            existing_data = None
-            print(f"既有輸出檔無法讀取（{e}），將執行更新。")
-        is_complete, pub_reason = is_publication_complete_for_date(
-            existing_data, target_date, required_codes
-        )
-        result["publication_reason"] = pub_reason
-        if is_complete:
-            result["skip"] = True
-            result["skip_reason"] = "already_complete"
-            _write_github_env({
-                "SKIP": "true",
-                "SKIP_REASON": "already_complete",
-                "RADAR_TARGET_DATE": target_date,
-                "RADAR_DAY_STATUS": status,
-            })
-            print(f"PREFLIGHT {json.dumps(result, ensure_ascii=False)}")
-            print(f"已確認 {target_date} 全部標的（{','.join(required_codes)}）資料完整 — 安全略過。")
-            return 0
-        print(f"需要更新 {target_date}（既有狀態：{pub_reason}）")
+    if policy_decision == "skip":
+        result["publication_reason"] = policy_reason
+        result["skip"] = True
+        result["skip_reason"] = policy_reason
+        _write_github_env({
+            "SKIP": "true",
+            "SKIP_REASON": policy_reason,
+            "RADAR_TARGET_DATE": target_date,
+            "RADAR_DAY_STATUS": status,
+        })
+        print(f"PREFLIGHT {json.dumps(result, ensure_ascii=False)}")
+        print(f"已確認 {target_date} 全部標的（{','.join(required_codes)}）資料完整 — 安全略過。")
+        return 0
 
+    result["publication_reason"] = policy_reason
     _write_github_env({
         "SKIP": "false",
         "SKIP_REASON": "",
@@ -1496,9 +1647,21 @@ def run_preflight(skip_if_complete: bool = False, requested_target_date: str | N
 def main(argv: list[str] | None = None):
     args = list(sys.argv[1:] if argv is None else argv)
     requested_target = _extract_target_date_arg(args)
+    skip_if_complete = "--skip-if-complete" in args
+
+    if "--check-publish-safety" in args:
+        remote_ref = _extract_arg_value(args, "--remote-ref")
+        rc = check_publish_safety(
+            remote_ref=remote_ref,
+            skip_if_complete=skip_if_complete,
+        )
+        if rc != 0:
+            raise SystemExit(rc)
+        return
+
     if "--preflight" in args:
         rc = run_preflight(
-            skip_if_complete="--skip-if-complete" in args,
+            skip_if_complete=skip_if_complete,
             requested_target_date=requested_target,
         )
         if rc != 0:
@@ -1506,13 +1669,28 @@ def main(argv: list[str] | None = None):
         return
 
     print(f"[{datetime.now(TW_TZ).strftime('%Y-%m-%d %H:%M')}] 持倉籌碼雷達啟動...")
+    computed_date = get_trading_date()
+    required_codes = [h["code"] for h in HOLDINGS]
     if requested_target is not None and requested_target != "":
         date = _parse_strict_yyyymmdd(requested_target)
         if not date:
             raise RuntimeError(f"Invalid --target-date: {requested_target!r}")
     else:
-        date = get_trading_date()
+        date = computed_date
     print(f"目標日期（Asia/Taipei）：{date}")
+
+    pre_decision, pre_reason = validate_target_date_policy(
+        date,
+        computed_date,
+        _read_json_file(OUTPUT_FILE),
+        required_codes,
+        allow_manual_rerun=not skip_if_complete,
+    )
+    if pre_decision == "reject":
+        raise RuntimeError(f"Refusing to run for {date}: {pre_reason}")
+    if pre_decision == "skip":
+        print(f"SKIP ({pre_reason}): {date} 已有完整驗證資料，保留既有檔案。")
+        return
 
     day_info = resolve_day_status(date)
     status = day_info["status"]
@@ -1553,12 +1731,25 @@ def main(argv: list[str] | None = None):
         "date": date,
         "holdings": results,
     }
-    # Verify complete before overwriting published files; write atomically
-    required_codes = [h["code"] for h in HOLDINGS]
+    # Verify complete before overwriting published files; recheck disk monotonicity immediately before write
     complete, pub_reason = is_publication_complete_for_date(out, date, required_codes)
     if not complete:
         print(f"  當日輸出資料尚未完整（{pub_reason}），保留上一筆確認資料，不覆寫 {OUTPUT_FILE}。")
         raise RuntimeError(f"Holding output incomplete for {date}: {pub_reason}")
+
+    write_decision, write_reason = validate_target_date_policy(
+        date,
+        get_trading_date(),
+        _read_json_file(OUTPUT_FILE),
+        required_codes,
+        allow_manual_rerun=not skip_if_complete,
+    )
+    if write_decision == "reject":
+        print(f"  寫入前單調性檢查拒絕（{write_reason}），保留既有 {OUTPUT_FILE}。")
+        raise RuntimeError(f"Refusing to overwrite {OUTPUT_FILE} for {date}: {write_reason}")
+    if write_decision == "skip":
+        print(f"  寫入前檢查發現 {date} 已有完整驗證資料（{write_reason}），保留既有 {OUTPUT_FILE}。")
+        return
 
     save_history(history)
     _write_json_atomic(OUTPUT_FILE, out)

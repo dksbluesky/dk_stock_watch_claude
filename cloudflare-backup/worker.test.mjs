@@ -149,6 +149,8 @@ test("parseTwseHolidaySchedule accepts lowercase stat:ok, validates year, and ex
         ["2027-01-01", "中華民國開國紀念日", "依規定放假1日。"],
         ["2027-01-04", "國曆新年開始交易日", ""],
         ["2027-02-01", "農曆春節前最後交易日", ""],
+        ["2027-02-02", "市場無交易，僅辦理結算交割作業。", ""],
+        ["2027-02-03", "市場無交易，僅辦理結算交割作業。", ""],
         ["2027-02-04", "農曆春節", "無交易，僅辦理結算交割。"],
       ],
     },
@@ -157,6 +159,8 @@ test("parseTwseHolidaySchedule accepts lowercase stat:ok, validates year, and ex
   assert.equal(real2027.source, "twse_holiday_schedule");
   assert.equal(real2027.yearCovered, true);
   assert.equal(real2027.holidays.has("20270101"), true);
+  assert.equal(real2027.holidays.has("20270202"), true);
+  assert.equal(real2027.holidays.has("20270203"), true);
   assert.equal(real2027.holidays.has("20270204"), true);
   assert.equal(real2027.holidays.has("20270201"), false);
   assert.equal(real2027.openDays.has("20270201"), true);
