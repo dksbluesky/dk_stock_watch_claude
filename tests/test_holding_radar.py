@@ -844,6 +844,110 @@ class HoldingRadarScheduleAndCalendarTests(unittest.TestCase):
             self.assertIn("SKIP=true", env_dup.read_text(encoding="utf-8"))
             self.assertIn("SKIP_REASON=already_complete", env_dup.read_text(encoding="utf-8"))
 
+    def test_check_publish_safety_fails_closed_on_remote_read_or_malformed_json(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            valid_local = self._complete_pub("20261229")
+
+            # Exact M/S repro: git show origin/main:data/holding_radar.json returns rc=128, empty stdout
+            cases = [
+                ("rc128", subprocess.CompletedProcess(["git"], 128, stdout="", stderr="fatal"), "remote_read_failed"),
+                ("empty", subprocess.CompletedProcess(["git"], 0, stdout="   \n", stderr=""), "remote_read_failed"),
+                ("malformed", subprocess.CompletedProcess(["git"], 0, stdout="{bad json", stderr=""), "remote_json_invalid"),
+                ("non_dict", subprocess.CompletedProcess(["git"], 0, stdout="[]", stderr=""), "remote_json_invalid"),
+            ]
+            for label, proc_result, expected_reason in cases:
+                env_f = Path(tmp) / f"env_{label}"
+                with patch.object(hr, "get_trading_date", return_value="20261229"), \
+                     patch.object(hr.subprocess, "run", return_value=proc_result), \
+                     patch.dict("os.environ", {"GITHUB_ENV": str(env_f)}, clear=False):
+                    rc = hr.check_publish_safety(
+                        remote_ref="origin/main",
+                        local_data=valid_local,
+                        skip_if_complete=True,
+                    )
+                self.assertEqual(rc, 2, f"Expected fail-closed rc=2 for {label}")
+                env_txt = env_f.read_text(encoding="utf-8")
+                self.assertIn("SKIP=true", env_txt)
+                self.assertIn(f"SKIP_REASON={expected_reason}", env_txt)
+
+    def test_competing_publish_between_check_and_push_aborts_non_fast_forward(self):
+        import os
+        import subprocess
+        import tempfile
+        wf_text = (ROOT / ".github/workflows/daily_radar.yml").read_text(encoding="utf-8")
+        self.assertNotIn("git pull --rebase", wf_text)
+        self.assertIn("CHECKED_REMOTE_SHA", wf_text)
+        self.assertIn('git push origin "HEAD:${{ github.ref_name }}"', wf_text)
+
+        def git(cwd, *args):
+            return subprocess.run(
+                ["git", *args],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            origin = tmp_path / "origin.git"
+            worker = tmp_path / "worker"
+            competitor = tmp_path / "competitor"
+
+            self.assertEqual(git(tmp_path, "init", "--bare", str(origin)).returncode, 0)
+            self.assertEqual(git(tmp_path, "clone", str(origin), str(worker)).returncode, 0)
+            git(worker, "checkout", "-b", "main")
+            git(worker, "config", "user.name", "test")
+            git(worker, "config", "user.email", "test@example.com")
+            (worker / "data").mkdir(parents=True, exist_ok=True)
+            (worker / "data/holding_radar.json").write_text(
+                json.dumps(self._complete_pub("20261228"), ensure_ascii=False), encoding="utf-8"
+            )
+            git(worker, "add", "data/holding_radar.json")
+            self.assertEqual(git(worker, "commit", "-m", "T1 20261228").returncode, 0)
+            self.assertEqual(git(worker, "push", "-u", "origin", "main").returncode, 0)
+
+            self.assertEqual(git(tmp_path, "clone", "-b", "main", str(origin), str(competitor)).returncode, 0)
+            git(competitor, "config", "user.name", "comp")
+            git(competitor, "config", "user.email", "comp@example.com")
+
+            # Worker produces local 20261229, fetches origin/main, pins CHECKED_SHA=T1, and passes safety check
+            (worker / "data/holding_radar.json").write_text(
+                json.dumps(self._complete_pub("20261229"), ensure_ascii=False), encoding="utf-8"
+            )
+            self.assertEqual(git(worker, "fetch", "origin", "main").returncode, 0)
+            checked_sha = git(worker, "rev-parse", "origin/main").stdout.strip()
+
+            prev_cwd = os.getcwd()
+            try:
+                os.chdir(worker)
+                with patch.object(hr, "get_trading_date", return_value="20261229"):
+                    rc = hr.check_publish_safety(remote_ref=checked_sha, skip_if_complete=True)
+                self.assertEqual(rc, 0)
+            finally:
+                os.chdir(prev_cwd)
+
+            # Competing publish advances origin/main from T1 -> T2 AFTER worker's check and BEFORE worker's push
+            (competitor / "data/holding_radar.json").write_text(
+                json.dumps(self._complete_pub("20261229"), ensure_ascii=False), encoding="utf-8"
+            )
+            git(competitor, "add", "data/holding_radar.json")
+            self.assertEqual(git(competitor, "commit", "-m", "T2 competing publish").returncode, 0)
+            self.assertEqual(git(competitor, "push", "origin", "main").returncode, 0)
+            t2_sha = git(origin, "rev-parse", "refs/heads/main").stdout.strip()
+
+            # Worker commits and attempts ordinary non-force push from exact checked tip (no git pull --rebase)
+            git(worker, "add", "data/holding_radar.json")
+            self.assertEqual(git(worker, "commit", "-m", "worker update").returncode, 0)
+            if git(worker, "merge-base", "--is-ancestor", checked_sha, "HEAD").returncode != 0:
+                self.assertEqual(git(worker, "rebase", checked_sha).returncode, 0)
+            push_res = git(worker, "push", "origin", "HEAD:main")
+            self.assertNotEqual(push_res.returncode, 0)
+            # Competing T2 tip on origin/main remains untouched
+            self.assertEqual(git(origin, "rev-parse", "refs/heads/main").stdout.strip(), t2_sha)
+
     def test_source_fetchers_reject_mismatched_trading_date(self):
         # T86 payload with wrong date must be rejected
         t86_wrong = {"stat": "OK", "date": "20261228", "data": [["2330"] + ["0"] * 18]}

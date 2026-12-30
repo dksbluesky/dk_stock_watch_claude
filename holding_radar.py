@@ -1499,7 +1499,11 @@ def check_publish_safety(
         print(f"ERROR (publish_safety): 本地 {OUTPUT_FILE} 未通過完整度檢查（{local_reason}），中止發佈。")
         return 2
 
-    if remote_data is None and remote_ref:
+    if remote_data is None and remote_ref is not None:
+        if not str(remote_ref).strip():
+            _write_github_env({"SKIP": "true", "SKIP_REASON": "remote_read_failed"})
+            print("ERROR (publish_safety): --remote-ref 為空，拒絕推送。")
+            return 2
         try:
             proc = subprocess.run(
                 ["git", "show", f"{remote_ref}:{OUTPUT_FILE}"],
@@ -1507,12 +1511,28 @@ def check_publish_safety(
                 text=True,
                 check=False,
             )
-            if proc.returncode == 0 and proc.stdout.strip():
-                parsed_remote = json.loads(proc.stdout)
-                if isinstance(parsed_remote, dict):
-                    remote_data = parsed_remote
         except Exception as e:
-            print(f"  無法讀取遠端 {remote_ref}:{OUTPUT_FILE}（{e}），改以單調性檢查繼續。")
+            _write_github_env({"SKIP": "true", "SKIP_REASON": "remote_read_failed"})
+            print(f"ERROR (publish_safety): 讀取遠端 {remote_ref}:{OUTPUT_FILE} 發生例外（{e}），中止發佈。")
+            return 2
+        if proc.returncode != 0 or not proc.stdout.strip():
+            _write_github_env({"SKIP": "true", "SKIP_REASON": "remote_read_failed"})
+            print(
+                f"ERROR (publish_safety): 無法讀取遠端 {remote_ref}:{OUTPUT_FILE}"
+                f"（rc={proc.returncode}），採 fail-closed 中止發佈。"
+            )
+            return 2
+        try:
+            parsed_remote = json.loads(proc.stdout)
+        except Exception as e:
+            _write_github_env({"SKIP": "true", "SKIP_REASON": "remote_json_invalid"})
+            print(f"ERROR (publish_safety): 遠端 {remote_ref}:{OUTPUT_FILE} JSON 格式錯誤（{e}），中止發佈。")
+            return 2
+        if not isinstance(parsed_remote, dict):
+            _write_github_env({"SKIP": "true", "SKIP_REASON": "remote_json_invalid"})
+            print(f"ERROR (publish_safety): 遠端 {remote_ref}:{OUTPUT_FILE} 非 JSON 物件，中止發佈。")
+            return 2
+        remote_data = parsed_remote
 
     decision, reason = validate_target_date_policy(
         local_date,
